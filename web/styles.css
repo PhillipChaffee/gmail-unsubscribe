@@ -448,6 +448,14 @@ td.col-count {
   padding: 2px 0;
 }
 
+.confirm-note {
+  margin: 0 0 20px;
+  padding: 8px 12px;
+  border-radius: 6px;
+  background: var(--warn-bg);
+  color: var(--warn-text);
+}
+
 .confirm-cleanup {
   margin: 0 0 24px;
   padding: 0;

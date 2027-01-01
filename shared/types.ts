@@ -20,7 +20,10 @@ export interface HistoryEntry {
 
 export interface Subscription {
   sender: string;
+  /** The name in the newest email. */
   name: string;
+  /** Other names that use the same address, newest first; absent when there are none. */
+  otherNames?: string[];
   count: number;
   lastReceived: number;
   latestSubject: string;

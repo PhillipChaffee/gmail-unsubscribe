@@ -8,8 +8,9 @@ import { checkOneClickUrl, type UrlCheck } from "./unsub/urlPolicy";
 /** The oldest day a sender's messages spread back to, just inside the 30-day scan window. */
 const OLDEST_DAY = 29;
 
-const domainOf = (from: string) =>
-  from.slice(from.lastIndexOf("@") + 1).replace(/>$/, "");
+const addressOf = (from: string) =>
+  from.slice(from.lastIndexOf("<") + 1).replace(/>$/, "");
+const domainOf = (from: string) => from.slice(from.lastIndexOf("@") + 1);
 
 const ID_DIGITS = 2;
 const padded = (n: number) => String(n).padStart(ID_DIGITS, "0");
@@ -81,13 +82,15 @@ export function createDemoMailbox(opts: {
     group.senders.map((s) => ({ ...s, kind: group.kind })),
   );
   const messages = senders.flatMap((s, n) => {
-    const domain = domainOf(s.from);
+    const address = addressOf(s.from);
+    const domain = domainOf(address);
+    const names = s.alsoAs ? [s.from, `${s.alsoAs} <${address}>`] : [s.from];
     const step = (OLDEST_DAY - s.newest) / s.count;
     return Array.from({ length: s.count }, (_, i) => {
       const id = `demo-${padded(n)}-${padded(i)}`;
       const spec = {
         id,
-        from: s.from,
+        from: names[i % names.length] ?? s.from,
         subject: s.subjects[i % s.subjects.length] ?? s.subjects[0],
         daysAgo: s.newest + i * step,
         listUnsubscribe: listUnsubscribe(s.kind, {

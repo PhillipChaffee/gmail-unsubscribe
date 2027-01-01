@@ -123,6 +123,8 @@ as an IP or reached through DNS (every resolved address is checked).
   anywhere is missed.
 - Only the last 30 days are scanned.
 - Manual links need a human to finish them.
+- When several senders share one address (such as `notifications@github.com`), they are one row, and
+  the unsubscribe link of the newest email may stop only some of that mail.
 - Gmail allows each user 6,000 quota units per minute, which is about 300 emails read. When a scan or
   a cleanup reaches that limit, the app pauses and then continues, so large jobs can take minutes.
 

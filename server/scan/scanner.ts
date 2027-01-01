@@ -43,6 +43,58 @@ export function deriveStatus(
   }
 }
 
+/**
+ * The names besides `name` that an address sends under. Case doesn't make a new name.
+ *
+ * @param name - The one already shown for the address.
+ * @param messages - All of the address's messages, in any order.
+ * @returns Distinct names, newest first; empty when the address has one user.
+ */
+function otherNames(name: string, messages: AnalyzedMessage[]): string[] {
+  const others = new Map<string, string>();
+  for (const m of messages.toSorted(
+    (a, b) => b.internalDate - a.internalDate,
+  )) {
+    const key = m.name.toLowerCase();
+    if (key && key !== name.toLowerCase() && !others.has(key))
+      others.set(key, m.name);
+  }
+  return [...others.values()];
+}
+
+interface SenderGroup {
+  newest: AnalyzedMessage;
+  messages: AnalyzedMessage[];
+}
+
+/**
+ * The row for one address. Its newest message decides everything but the count and the other names.
+ *
+ * @param group - The address's messages from the scan.
+ * @param lastAttempt - The address's latest history entry, if it has one.
+ * @returns A row that leaves out the optional fields it has no value for.
+ */
+function toSubscription(
+  group: SenderGroup,
+  lastAttempt: HistoryEntry | undefined,
+): Subscription {
+  const { newest, messages } = group;
+  const sub: Subscription = {
+    sender: newest.sender,
+    name: newest.name,
+    count: messages.length,
+    lastReceived: newest.internalDate,
+    latestSubject: newest.subject,
+    method: newest.method,
+    targets: newest.targets,
+    status: deriveStatus(newest.internalDate, lastAttempt),
+  };
+  const others = otherNames(newest.name, messages);
+  if (others.length > 0) sub.otherNames = others;
+  if (lastAttempt) sub.lastAttempt = lastAttempt;
+  return sub;
+}
+
 export interface ScanDeps {
   gmail: GmailClient;
   history: HistoryStore;
@@ -82,7 +134,7 @@ export async function scanMailbox(deps: ScanDeps): Promise<ScanResult> {
   if (authError) throw authError;
 
   let skipped = 0;
-  const groups = new Map<string, { newest: AnalyzedMessage; count: number }>();
+  const groups = new Map<string, SenderGroup>();
   for (const result of settled) {
     if (result.status === "rejected") {
       skipped++;
@@ -92,29 +144,16 @@ export async function scanMailbox(deps: ScanDeps): Promise<ScanResult> {
     if (!msg) continue;
     const group = groups.get(msg.sender);
     if (!group) {
-      groups.set(msg.sender, { newest: msg, count: 1 });
+      groups.set(msg.sender, { newest: msg, messages: [msg] });
       continue;
     }
-    group.count++;
+    group.messages.push(msg);
     if (msg.internalDate > group.newest.internalDate) group.newest = msg;
   }
 
-  const subscriptions: Subscription[] = [];
-  for (const [sender, { newest, count }] of groups) {
-    const lastAttempt = history.get(sender);
-    const sub: Subscription = {
-      sender,
-      name: newest.name,
-      count,
-      lastReceived: newest.internalDate,
-      latestSubject: newest.subject,
-      method: newest.method,
-      targets: newest.targets,
-      status: deriveStatus(newest.internalDate, lastAttempt),
-    };
-    if (lastAttempt) sub.lastAttempt = lastAttempt;
-    subscriptions.push(sub);
-  }
+  const subscriptions = [...groups.values()].map((group) =>
+    toSubscription(group, history.get(group.newest.sender)),
+  );
   subscriptions.sort(
     (a, b) => b.count - a.count || b.lastReceived - a.lastReceived,
   );

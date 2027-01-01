@@ -21,11 +21,21 @@ const collator = new Intl.Collator("en", {
 const byText: SortingFn<Subscription> = (a, b, id) =>
   collator.compare(a.getValue<string>(id), b.getValue<string>(id));
 
+const namesOf = (s: Subscription) =>
+  [s.name, ...(s.otherNames ?? [])].filter(Boolean);
 /**
- * Case-insensitive substring match on name, address or latest subject (§3.3).
+ * The row's main label.
+ * @param s - The row's sender.
+ * @returns The address itself when several senders share it, since no single name fits.
+ */
+const titleOf = (s: Subscription) =>
+  s.otherNames ? s.sender : s.name || s.sender;
+
+/**
+ * Case-insensitive substring match on names, address or latest subject (§3.3).
  * @param row - The row to test, read as a whole.
  * @param _columnId - Unused: the match isn't about one column.
- * @param query - The search as typed.
+ * @param query - The search as typed; spaces around it don't count.
  * @returns Whether the row stays in the table.
  */
 export const matchesSearch: FilterFn<Subscription> = (
@@ -33,12 +43,10 @@ export const matchesSearch: FilterFn<Subscription> = (
   _columnId,
   query: string,
 ) => {
-  const q = query.toLowerCase();
-  const { name, sender, latestSubject } = row.original;
-  return (
-    name.toLowerCase().includes(q) ||
-    sender.toLowerCase().includes(q) ||
-    latestSubject.toLowerCase().includes(q)
+  const q = query.trim().toLowerCase();
+  const { sender, latestSubject } = row.original;
+  return [...namesOf(row.original), sender, latestSubject].some((text) =>
+    text.toLowerCase().includes(q),
   );
 };
 
@@ -71,20 +79,24 @@ function SelectAll({ table }: { table: Table<Subscription> }) {
 }
 
 /**
- * The name over the address, or the address alone for a sender without a name.
+ * The name over the address, the address alone for a sender without a name, or a shared address over its names.
  * @param props - What the row holds.
  * @param props.sub - The sender to describe.
  * @returns Both lines, each with its full text as the title.
  */
 function SenderCell({ sub }: { sub: Subscription }) {
+  const title = titleOf(sub);
+  const subtitle = sub.otherNames
+    ? `Used by ${namesOf(sub).join(", ")}`
+    : sub.name && sub.sender;
   return (
     <div className="sender-cell">
-      <span className="sender-name" title={sub.name || sub.sender}>
-        {sub.name || sub.sender}
+      <span className="sender-name" title={title}>
+        {title}
       </span>
-      {sub.name && (
-        <span className="sender-address" title={sub.sender}>
-          {sub.sender}
+      {subtitle && (
+        <span className="sender-address" title={subtitle}>
+          {subtitle}
         </span>
       )}
     </div>
@@ -109,7 +121,7 @@ const SCAN_COLUMNS = [
       />
     ),
   }),
-  col.accessor((r) => r.name || r.sender, {
+  col.accessor(titleOf, {
     id: "sender",
     header: "Sender",
     sortingFn: byText,

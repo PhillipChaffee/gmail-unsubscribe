@@ -48,6 +48,24 @@ function MethodCounts({ subs }: { subs: Subscription[] }) {
   );
 }
 
+/**
+ * Warns when some of the addresses are used by several senders.
+ * @param props - The warning's only input.
+ * @param props.subs - The senders about to be unsubscribed.
+ * @returns Nothing when each address has one sender.
+ */
+function SharedAddressNote({ subs }: { subs: Subscription[] }) {
+  const shared = subs.filter((s) => s.otherNames).length;
+  if (shared === 0) return null;
+  return (
+    <p className="confirm-note" data-testid="confirm-shared">
+      {shared === 1 ? "1 address is" : `${String(shared)} addresses are`} used
+      by several senders. The unsubscribe link comes from the newest email, so
+      it may stop only some of that mail.
+    </p>
+  );
+}
+
 interface CleanupChoiceProps {
   value: CleanupMode;
   onChange: (mode: CleanupMode) => void;
@@ -122,6 +140,7 @@ export function ConfirmDialog(props: ConfirmDialogProps) {
         {subs.length === 1 ? "sender" : "senders"}?
       </h2>
       <MethodCounts subs={subs} />
+      <SharedAddressNote subs={subs} />
       <CleanupChoice value={cleanup} onChange={setCleanup} />
       <div className="confirm-actions">
         <button type="button" data-testid="confirm-cancel" onClick={onCancel}>
