@@ -123,7 +123,8 @@ export class Sessions {
   }
 
   /**
-   * Cached per session. Auth expiry signs the user out; other errors just leave the email out.
+   * Cached per session. Auth expiry signs the user out, unless the session was replaced meanwhile; other
+   * errors just leave the email out.
    *
    * @returns The signed-in account's address, if Gmail gave one.
    */
@@ -132,12 +133,12 @@ export class Sessions {
     try {
       return (s.email ??= await this.deps.gmail.getProfileEmail());
     } catch (err) {
-      if (err instanceof AuthExpiredError) await this.deps.auth?.markExpired();
-      else
+      if (!(err instanceof AuthExpiredError))
         console.warn(
           "Could not read the Gmail profile:",
           err instanceof Error ? err.message : err,
         );
+      else if (s === this.live) await this.deps.auth?.markExpired();
       return undefined;
     }
   }
