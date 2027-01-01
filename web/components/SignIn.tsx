@@ -1,4 +1,9 @@
-/** The signed-out screen (§3.1), with the reconnect explanation after an expired sign-in. */
+/**
+ * The signed-out screen (§3.1), with the reconnect explanation after an expired sign-in.
+ * @param props - Why the user is here.
+ * @param props.expired - Whether an earlier sign-in expired.
+ * @returns A full screen with the link that starts Google's sign-in.
+ */
 export function SignIn({ expired }: { expired: boolean }) {
   return (
     <main className="screen">

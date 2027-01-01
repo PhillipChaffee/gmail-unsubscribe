@@ -2,7 +2,12 @@ import type { Job } from "../../shared/types";
 
 const n = (v: number) => v.toLocaleString("en-US");
 
-/** "Scanning… 412 / 980 emails" (§3.3). The total is 0 while the message list is still being fetched. */
+/**
+ * "Scanning… 412 / 980 emails" (§3.3). The total is 0 while the message list is still being fetched.
+ * @param props - The running scan.
+ * @param props.progress - Its progress, in emails.
+ * @returns The count and a bar, without numbers while the total is 0.
+ */
 export function ScanProgress({ progress }: { progress: Job["progress"] }) {
   const { done, total } = progress;
   return (

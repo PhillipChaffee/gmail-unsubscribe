@@ -16,10 +16,15 @@ const render = (props: Partial<HeaderProps>) =>
     }),
   );
 
-/** The text of the element carrying `data-testid="<id>"`, or null when it isn't rendered. */
+/**
+ * The text of one element.
+ * @param html - The rendered header.
+ * @param id - The element's `data-testid`.
+ * @returns Its text up to the first child, or null when it isn't rendered.
+ */
 const textOf = (html: string, id: string) => {
   const match = new RegExp(`data-testid="${id}"[^>]*>([^<]*)<`).exec(html);
-  return match ? match[1].replaceAll("&#x27;", "'") : null;
+  return match?.[1]?.replaceAll("&#x27;", "'") ?? null;
 };
 
 describe("Header skipped notice", () => {
@@ -30,7 +35,7 @@ describe("Header skipped notice", () => {
   it('uses the exact copy "N emails couldn\'t be read" for every N > 0 (Global Constraints)', () => {
     for (const n of [1, 3, 1234]) {
       expect(textOf(render({ skipped: n }), "skipped-notice")).toBe(
-        `${n} emails couldn't be read`,
+        `${String(n)} emails couldn't be read`,
       );
     }
   });

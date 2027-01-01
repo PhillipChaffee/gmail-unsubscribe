@@ -2,7 +2,7 @@ import type { Job } from "../../shared/types";
 import { ScanProgress } from "./ScanProgress";
 
 export interface HeaderProps {
-  email?: string;
+  email?: string | undefined;
   /** A job is running: no rescan until it finishes. */
   busy: boolean;
   /** Progress of the running scan, if one is running. */
@@ -15,16 +15,14 @@ export interface HeaderProps {
   onSignOut: () => void;
 }
 
-/** The signed-in header (§3.2) and the scan notices under it. */
-export function Header({
-  email,
-  busy,
-  scanProgress,
-  skipped,
-  restarted,
-  onRescan,
-  onSignOut,
-}: HeaderProps) {
+/**
+ * The signed-in header (§3.2) and the scan notices under it.
+ * @param props - The account, the scan's state and the two actions.
+ * @returns Only the notices that apply.
+ */
+export function Header(props: HeaderProps) {
+  const { email, busy, scanProgress, skipped, restarted, onRescan, onSignOut } =
+    props;
   return (
     <header className="header">
       <div className="header-bar">

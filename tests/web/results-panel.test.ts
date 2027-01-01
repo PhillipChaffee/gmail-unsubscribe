@@ -21,25 +21,35 @@ const ENTITIES: Record<string, string> = {
   "&#x27;": "'",
 };
 
-/** Visible text of an HTML fragment: tags become spaces, React's text separators vanish, entities are decoded. */
+/**
+ * Visible text of an HTML fragment: tags become spaces, React's text separators vanish, entities are decoded.
+ * @param html - Markup as React writes it.
+ * @returns The text, with runs of whitespace collapsed.
+ */
 const textOf = (html: string) =>
   html
     .replaceAll("<!-- -->", "")
     .replace(/<[^>]*>/g, " ")
-    .replace(/&(?:amp|lt|gt|quot|#x27);/g, (e) => ENTITIES[e]!)
+    .replace(/&(?:amp|lt|gt|quot|#x27);/g, (e) => ENTITIES[e] ?? e)
     .replace(/\s+/g, " ")
     .trim();
 
 const summaryOf = (html: string) =>
   textOf(/data-testid="results-summary"[^>]*>(.*?)<\//.exec(html)?.[1] ?? "");
 
-/** The HTML of the result row for `sender` (rows don't nest list items). */
+/**
+ * The HTML of one result row (rows don't nest list items).
+ * @param html - The rendered panel.
+ * @param sender - The row's address.
+ * @returns The markup inside the row; throws when there is no such row.
+ */
 const rowOf = (html: string, sender: string) => {
-  const row = new RegExp(
-    `<li[^>]*data-testid="result-row"[^>]*data-sender="${sender}"[^>]*>(.*?)</li>`,
-  ).exec(html);
-  if (!row) throw new Error(`no result row for ${sender}`);
-  return row[1]!;
+  const [, row] =
+    new RegExp(
+      `<li[^>]*data-testid="result-row"[^>]*data-sender="${sender}"[^>]*>(.*?)</li>`,
+    ).exec(html) ?? [];
+  if (row === undefined) throw new Error(`no result row for ${sender}`);
+  return row;
 };
 
 const ok = (
@@ -65,7 +75,7 @@ const manual = (
   outcome: "manual",
   methodUsed: "manual",
   detail: "no automatic unsubscribe method",
-  manualUrl: `https://${sender.split("@")[1]}/unsubscribe`,
+  manualUrl: `https://${sender.split("@")[1] ?? sender}/unsubscribe`,
   ...extra,
 });
 
@@ -135,7 +145,9 @@ describe("ResultsPanel rows", () => {
       "❌ Failed: one-click: HTTP 500; email: invalid mailto",
     );
   });
+});
 
+describe("ResultsPanel row actions", () => {
   it("gives a manual sender Open (new tab, no opener or referrer) and Mark done", () => {
     const row = rowOf(
       render([
@@ -213,7 +225,9 @@ describe("ResultsPanel cleanup errors (§3.5)", () => {
     expect(text).toContain("Couldn't move emails to Trash: boom");
     expect(text).not.toContain("Unsubscribed, but");
   });
+});
 
+describe("ResultsPanel without a cleanup error", () => {
   it("says nothing about a cleanup that worked", () => {
     const text = textOf(
       rowOf(

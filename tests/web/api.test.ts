@@ -8,6 +8,18 @@ const json = (body: unknown, status = 200) =>
     headers: { "Content-Type": "application/json" },
   });
 
+/**
+ * One `fetch` call's arguments.
+ * @param n - 0 for the first call.
+ * @returns The URL and the options.
+ */
+const call = (n: number) => {
+  const args = fetchMock.mock.calls[n];
+  if (!args)
+    throw new Error(`fetch was called fewer than ${String(n + 1)} times`);
+  return args;
+};
+
 const job = (state: Job["state"]): Job => ({
   id: "j1",
   kind: "scan",
@@ -32,16 +44,15 @@ describe("api", () => {
   it("POSTs JSON bodies with Content-Type application/json (the CSRF guard requires it)", async () => {
     fetchMock.mockResolvedValue(json({ jobId: "j1" }, 202));
     await api.startUnsubscribe({ senders: ["a@x.com"], cleanup: "trash" });
-    const [url, init] = fetchMock.mock.calls[0]!;
+    const [url, init] = call(0);
     expect(url).toBe("/api/unsubscribe");
     expect(init?.method).toBe("POST");
     expect(new Headers(init?.headers).get("Content-Type")).toBe(
       "application/json",
     );
-    expect(JSON.parse(String(init?.body))).toEqual({
-      senders: ["a@x.com"],
-      cleanup: "trash",
-    });
+    expect(init?.body).toBe(
+      JSON.stringify({ senders: ["a@x.com"], cleanup: "trash" }),
+    );
   });
 
   it("startScan maps 202 to { ok: true, jobId } and 409 to { ok: false, activeJobId }", async () => {
@@ -53,7 +64,9 @@ describe("api", () => {
   });
 
   it("latestScan and job map 404 to null", async () => {
-    fetchMock.mockImplementation(async () => json({ error: "NOT_FOUND" }, 404));
+    fetchMock.mockImplementation(() =>
+      Promise.resolve(json({ error: "NOT_FOUND" }, 404)),
+    );
     expect(await api.latestScan()).toBeNull();
     expect(await api.job("gone")).toBeNull();
   });
@@ -86,7 +99,7 @@ describe("pollJob", () => {
     ]);
     await vi.advanceTimersByTimeAsync(5000);
     expect(fetchMock).toHaveBeenCalledTimes(3);
-    expect(fetchMock.mock.calls[0]![0]).toBe("/api/jobs/j1");
+    expect(call(0)[0]).toBe("/api/jobs/j1");
   });
 
   it("stops on an error state and on a missing job (null)", async () => {
@@ -108,10 +121,10 @@ describe("pollJob", () => {
 
   it("cancel stops polling, including an update already in flight", async () => {
     vi.useFakeTimers();
-    fetchMock.mockImplementation(async () => json(job("running")));
+    fetchMock.mockImplementation(() => Promise.resolve(json(job("running"))));
     const updates: (Job | null)[] = [];
     const cancel = pollJob("j1", (j) => updates.push(j), 500);
-    cancel(); // the first request is already in flight
+    cancel(); // The first request is already in flight
     await vi.advanceTimersByTimeAsync(5000);
     expect(updates).toEqual([]);
     expect(fetchMock).toHaveBeenCalledTimes(1);

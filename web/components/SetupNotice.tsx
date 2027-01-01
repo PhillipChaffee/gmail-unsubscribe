@@ -1,4 +1,7 @@
-/** Shown when GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET are missing (§3.1): the README setup steps in short. */
+/**
+ * Shown when GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET are missing (§3.1): the README setup steps in short.
+ * @returns A full screen, with the redirect URI for the port in use.
+ */
 export function SetupNotice() {
   const { port } = window.location;
   const redirectUri = `http://127.0.0.1${port ? `:${port}` : ""}/api/auth/callback`;

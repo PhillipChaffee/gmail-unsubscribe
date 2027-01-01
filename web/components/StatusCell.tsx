@@ -7,8 +7,13 @@ export interface StatusCellProps {
   onManualDone: (sender: string) => void;
 }
 
-/** The Status column (§3.3): blank, Unsubscribing…, ✅, ❌ with the reason, ↗ Manual with Open and Mark done, or ⚠. */
-export function StatusCell({ sub, pending, onManualDone }: StatusCellProps) {
+/**
+ * The Status column (§3.3): blank, Unsubscribing…, ✅, ❌ with the reason, ↗ Manual with Open and Mark done, or ⚠.
+ * @param props - The row, and whether a job is working on it.
+ * @returns One cell's content, classed by its state.
+ */
+export function StatusCell(props: StatusCellProps) {
+  const { sub, pending, onManualDone } = props;
   const state = pending ? "pending" : sub.status;
   return (
     <div className={`status status-${state}`} data-testid="status-cell">
@@ -17,7 +22,13 @@ export function StatusCell({ sub, pending, onManualDone }: StatusCellProps) {
   );
 }
 
-function StatusContent({ sub, pending, onManualDone }: StatusCellProps) {
+/**
+ * The text and actions inside the cell.
+ * @param props - The same props as the cell.
+ * @returns Null for an active sender.
+ */
+function StatusContent(props: StatusCellProps) {
+  const { sub, pending, onManualDone } = props;
   if (pending) return <>Unsubscribing…</>;
   switch (sub.status) {
     case "active":
@@ -56,7 +67,9 @@ function StatusContent({ sub, pending, onManualDone }: StatusCellProps) {
             type="button"
             className="button-small"
             data-testid="manual-done"
-            onClick={() => onManualDone(sub.sender)}
+            onClick={() => {
+              onManualDone(sub.sender);
+            }}
           >
             Mark done
           </button>
