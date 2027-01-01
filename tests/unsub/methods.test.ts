@@ -1,5 +1,6 @@
 import http from "node:http";
 import type { AddressInfo } from "node:net";
+import { Response } from "undici";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { FakeGmailClient } from "../../server/gmail/fake";
 import {
@@ -107,6 +108,29 @@ describe("postOneClick", () => {
     expect(await postOneClick(`${base}/u`, { timeoutMs: 200 })).toEqual({
       ok: false,
       detail: "timed out",
+    });
+  });
+});
+
+describe("postOneClick: private addresses", () => {
+  it("a host that resolves to a private address at connect time gets no request", async () => {
+    const { base, requests } = await start((_req, res) => res.end());
+    const { port } = new URL(base);
+    expect(await postOneClick(`http://localhost:${port}/u`)).toEqual({
+      ok: false,
+      detail: "fetch failed (private address)",
+    });
+    expect(requests).toEqual([]);
+  });
+});
+
+describe("postOneClick: failed lookups", () => {
+  it("a host that doesn't resolve is reported with its code", async () => {
+    expect(await postOneClick("http://nope.invalid/u")).toEqual({
+      ok: false,
+      detail: expect.stringMatching(
+        /^fetch failed \((ENOTFOUND|EAI_AGAIN)\)$/,
+      ) as string,
     });
   });
 });

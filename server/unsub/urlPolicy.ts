@@ -1,3 +1,4 @@
+import callbackDns from "node:dns";
 import dns from "node:dns/promises";
 import net from "node:net";
 
@@ -21,17 +22,27 @@ const BLOCKED_IPV4 = [
   { net: "224.0.0.0", prefix: 4 }, // Multicast
   { net: "240.0.0.0", prefix: 4 }, // Reserved, includes 255.255.255.255
 ];
+/** NAT64: an IPv6-only network reaches IPv4 hosts through these, with the IPv4 in the last 32 bits. */
+const NAT64 = { net: "64:ff9b::", prefix: 96 };
+/** Everything else in IPv6 is private, reserved or not assigned. */
+const PUBLIC_IPV6 = [{ net: "2000::", prefix: 3 }, NAT64];
+/** Inside the public ranges, but these can carry a packet to any IPv4 address. */
 const BLOCKED_IPV6 = [
-  { net: "::", prefix: 96 }, // Unspecified, loopback and IPv4-compatible (::127.0.0.1)
-  { net: "fc00::", prefix: 7 },
-  { net: "fe80::", prefix: 10 },
-  { net: "ff00::", prefix: 8 },
+  { net: "2001::", prefix: 32 }, // Teredo
+  { net: "2002::", prefix: 16 }, // 6to4
+  ...BLOCKED_IPV4.map(({ net: ipv4, prefix }) => ({
+    net: `${NAT64.net}${ipv4}`,
+    prefix: NAT64.prefix + prefix,
+  })),
 ];
 const blocked = new net.BlockList();
 for (const range of BLOCKED_IPV4)
   blocked.addSubnet(range.net, range.prefix, "ipv4");
 for (const range of BLOCKED_IPV6)
   blocked.addSubnet(range.net, range.prefix, "ipv6");
+const publicIpv6 = new net.BlockList();
+for (const range of PUBLIC_IPV6)
+  publicIpv6.addSubnet(range.net, range.prefix, "ipv6");
 
 const MAPPED_DOTTED = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i;
 const MAPPED_HEX = /^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/i;
@@ -57,9 +68,35 @@ export function isBlockedIp(ip: string): boolean {
     });
     return isBlockedIp(bytes.join("."));
   }
-  if (net.isIP(bare) === 0) return true;
-  return blocked.check(bare, net.isIPv4(bare) ? "ipv4" : "ipv6");
+  if (net.isIPv4(bare)) return blocked.check(bare, "ipv4");
+  if (!net.isIPv6(bare)) return true;
+  return !publicIpv6.check(bare, "ipv6") || blocked.check(bare, "ipv6");
 }
+
+const PRIVATE_ADDRESS = "private address";
+
+/**
+ * The DNS lookup for a connection that must stay public. checkOneClickUrl resolves the host itself, and
+ * its DNS server can answer differently a moment later (DNS rebinding), so the addresses actually
+ * connected to are checked as well.
+ *
+ * @param host - Never an IP literal: Node connects to those without a lookup.
+ * @param options - Node's own; `all` decides the shape of the answer.
+ * @param callback - Gets an error when any address is blocked, so no connection is made.
+ */
+export const publicLookup: net.LookupFunction = (host, options, callback) => {
+  callbackDns.lookup(host, { ...options, all: true }, (err, addresses) => {
+    if (err) {
+      callback(err, []); // Node leaves `addresses` undefined here, whatever its type says
+      return;
+    }
+    const [first] = addresses;
+    if (!first || addresses.some((a) => isBlockedIp(a.address)))
+      callback(new Error(PRIVATE_ADDRESS), []);
+    else if (options.all) callback(null, addresses);
+    else callback(null, first.address, first.family);
+  });
+};
 
 const defaultResolve: Resolver = async (host) =>
   (await dns.lookup(host, { all: true })).map((a) => a.address);
@@ -91,7 +128,7 @@ export async function checkOneClickUrl(
   const bare = host.startsWith("[") ? host.slice(1, -1) : host;
   if (net.isIP(bare) !== 0) {
     return isBlockedIp(bare)
-      ? { ok: false, reason: "private address" }
+      ? { ok: false, reason: PRIVATE_ADDRESS }
       : { ok: true };
   }
   let addrs: string[];
@@ -101,6 +138,6 @@ export async function checkOneClickUrl(
     return { ok: false, reason: "DNS lookup failed" };
   }
   if (addrs.length === 0) return { ok: false, reason: "DNS lookup failed" };
-  if (addrs.some(isBlockedIp)) return { ok: false, reason: "private address" };
+  if (addrs.some(isBlockedIp)) return { ok: false, reason: PRIVATE_ADDRESS };
   return { ok: true };
 }

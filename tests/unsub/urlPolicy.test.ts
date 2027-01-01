@@ -1,6 +1,11 @@
+import callbackDns from "node:dns";
 import dns from "node:dns/promises";
 import { describe, expect, it, vi } from "vitest";
-import { checkOneClickUrl, isBlockedIp } from "../../server/unsub/urlPolicy";
+import {
+  checkOneClickUrl,
+  isBlockedIp,
+  publicLookup,
+} from "../../server/unsub/urlPolicy";
 
 const resolveTo = (...addresses: string[]) => ({
   resolve: () => Promise.resolve(addresses),
@@ -179,7 +184,37 @@ describe("isBlockedIp: ranges", () => {
       expect(isBlockedIp(ip), ip).toBe(false);
     }
   });
+});
 
+describe("isBlockedIp: IPv6 ranges", () => {
+  it("blocks IPv6 that is not public, or that tunnels to an IPv4 address", () => {
+    for (const ip of [
+      "fec0::1",
+      "100::1",
+      "64:ff9b:1::1",
+      "2001::1",
+      "2002:7f00:1::",
+      "2002:808:808::1",
+      "0:0:0:0:0:ffff:7f00:1",
+      "fe80::1%eth0",
+    ])
+      expect(isBlockedIp(ip), ip).toBe(true);
+  });
+
+  it("judges a NAT64 address by the IPv4 inside it", () => {
+    for (const ip of [
+      "64:ff9b::127.0.0.1",
+      "64:ff9b::7f00:1",
+      "64:ff9b::a9fe:a9fe",
+      "64:FF9B:0:0:0:0:C0A8:10A",
+    ])
+      expect(isBlockedIp(ip), ip).toBe(true);
+    for (const ip of ["64:ff9b::8.8.8.8", "64:ff9b::808:808"])
+      expect(isBlockedIp(ip), ip).toBe(false);
+  });
+});
+
+describe("isBlockedIp: reserved ranges", () => {
   it("blocks reserved IPv4 ranges and IPv4-compatible IPv6", () => {
     for (const ip of [
       "192.0.0.1",
@@ -200,5 +235,48 @@ describe("isBlockedIp: ranges", () => {
     ]) {
       expect(isBlockedIp(ip), ip).toBe(false);
     }
+  });
+});
+
+describe("publicLookup", () => {
+  /**
+   * Looks a host up while DNS gives a fixed answer.
+   *
+   * @param all - Whether the caller wants every address, as Node does by default, or only one.
+   * @param addresses - What DNS answers.
+   * @returns The arguments the connection's callback got.
+   */
+  const lookUp = async (all: boolean, ...addresses: string[]) => {
+    const answer = addresses.map((address) => ({ address, family: 4 }));
+    const system = vi
+      .spyOn(callbackDns, "lookup")
+      .mockImplementation((...args: unknown[]) => {
+        (args.at(-1) as (...result: unknown[]) => void)(null, answer);
+      });
+    const result = await new Promise<unknown[]>((resolve) => {
+      publicLookup("x.example", { all }, (...got) => {
+        resolve(got);
+      });
+    });
+    system.mockRestore();
+    return result;
+  };
+
+  it("passes public addresses on, in the shape that was asked for", async () => {
+    expect(await lookUp(true, PUBLIC_IP, "8.8.8.8")).toEqual([
+      null,
+      [
+        { address: PUBLIC_IP, family: 4 },
+        { address: "8.8.8.8", family: 4 },
+      ],
+    ]);
+    expect(await lookUp(false, PUBLIC_IP)).toEqual([null, PUBLIC_IP, 4]);
+  });
+
+  it("fails when any address is private, or there is none", async () => {
+    const refused = [new Error("private address"), []];
+    expect(await lookUp(true, PUBLIC_IP, "10.0.0.1")).toEqual(refused);
+    expect(await lookUp(false, PUBLIC_IP, "10.0.0.1")).toEqual(refused);
+    expect(await lookUp(true)).toEqual(refused);
   });
 });
