@@ -6,14 +6,22 @@ import {
 } from "../../server/gmail/retry";
 
 const statusErr = (status: number, extra: object = {}) =>
-  Object.assign(new Error(`HTTP ${status}`), { status, ...extra });
+  Object.assign(new Error(`HTTP ${String(status)}`), { status, ...extra });
 
+/**
+ * Retry options without real waiting or randomness.
+ *
+ * @returns The options, and the delays withRetry asked for.
+ */
 function setup() {
   const delays: number[] = [];
   return {
     delays,
     opts: {
-      sleep: async (ms: number) => void delays.push(ms),
+      sleep: (ms: number) => {
+        delays.push(ms);
+        return Promise.resolve();
+      },
       random: () => 1,
     },
   };
@@ -68,13 +76,17 @@ describe("withRetry", () => {
 
   it("gives up after 5 attempts and rethrows last error", async () => {
     const { opts } = setup();
-    const fn = vi.fn().mockImplementation(async () => {
-      throw statusErr(500, { n: fn.mock.calls.length });
-    });
+    const fn = vi
+      .fn()
+      .mockImplementation(() =>
+        Promise.reject(statusErr(500, { n: fn.mock.calls.length })),
+      );
     await expect(withRetry(fn, opts)).rejects.toMatchObject({ n: 5 });
     expect(fn).toHaveBeenCalledTimes(5);
   });
+});
 
+describe("withRetry: backoff", () => {
   it("delays follow 500,1000,2000,4000 capped at 16000", async () => {
     const a = setup();
     await expect(
@@ -99,10 +111,32 @@ describe("withRetry", () => {
       withRetry(() => Promise.reject(statusErr(500)), {
         maxAttempts: 2,
         random: () => 0.5,
-        sleep: async (ms) => void delays.push(ms),
+        sleep: (ms) => {
+          delays.push(ms);
+          return Promise.resolve();
+        },
       }),
     ).rejects.toThrow();
     expect(delays).toEqual([250]);
+  });
+});
+
+describe("withRetry: defaults", () => {
+  it("waits and retries without any options but a short base delay", async () => {
+    const fn = vi
+      .fn()
+      .mockRejectedValueOnce(statusErr(503))
+      .mockResolvedValueOnce("ok");
+    await expect(withRetry(fn, { baseMs: 1 })).resolves.toBe("ok");
+    expect(fn).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not retry errors without an HTTP status, or a 403 without a reason", async () => {
+    for (const err of [new Error("offline"), "offline", statusErr(403)]) {
+      const fn = vi.fn().mockRejectedValue(err);
+      await expect(withRetry(fn)).rejects.toBe(err);
+      expect(fn).toHaveBeenCalledTimes(1);
+    }
   });
 });
 

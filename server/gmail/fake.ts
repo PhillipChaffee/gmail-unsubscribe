@@ -2,6 +2,8 @@ import { SCAN_QUERY } from "../constants";
 import type { GmailClient, MessageMeta } from "./types";
 
 const DAY_MS = 86_400_000;
+/** The `newer_than:30d` in SCAN_QUERY. */
+const SCAN_WINDOW_DAYS = 30;
 
 export interface FakeMessage {
   id: string;
@@ -23,12 +25,24 @@ export interface FakeMessageSpec {
   mentionsUnsubscribe?: boolean;
 }
 
-/** Small local angle-addr parser (kept independent of the scan module). */
+/**
+ * Small local angle-addr parser (kept independent of the scan module).
+ *
+ * @param from - A From header, with or without a display name.
+ * @returns The lowercased address; the whole value when it has no angle brackets.
+ */
 function addressOf(from: string): string {
-  const m = /<([^<>]*)>/.exec(from);
-  return (m ? m[1] : from).trim().toLowerCase();
+  const [, address = from] = /<([^<>]*)>/.exec(from) ?? [];
+  return address.trim().toLowerCase();
 }
 
+/**
+ * Builds a mailbox message whose headers a real newsletter would carry.
+ *
+ * @param spec - Defaults: one-click capable, passing DKIM, in the inbox, matched by SCAN_QUERY.
+ * @param now - Epoch milliseconds that `daysAgo` counts back from.
+ * @returns A message to seed FakeGmailClient with.
+ */
 export function fakeMessage(spec: FakeMessageSpec, now: number): FakeMessage {
   const domain = addressOf(spec.from).split("@")[1] ?? "example.com";
   const subject = spec.subject ?? `Newsletter ${spec.id}`;
@@ -64,7 +78,7 @@ export class FakeGmailClient implements GmailClient {
   readonly messages = new Map<string, FakeMessage>();
   readonly sent: string[] = [];
   readonly failMetadataFor = new Set<string>();
-  failNext?: { method: keyof GmailClient; error: Error };
+  failNext?: { method: keyof GmailClient; error: Error } | undefined;
 
   private readonly email: string;
   private readonly now: () => number;
@@ -82,74 +96,95 @@ export class FakeGmailClient implements GmailClient {
     for (const m of messages) this.messages.set(m.id, structuredClone(m));
   }
 
-  private maybeFail(method: keyof GmailClient): void {
-    if (this.failNext?.method === method) {
-      const { error } = this.failNext;
-      this.failNext = undefined;
-      throw error;
-    }
+  /**
+   * Answers one call the way the real client does: every failure is a rejection, never a throw.
+   *
+   * @param method - Fails instead when `failNext` names it.
+   * @param action - Runs synchronously, so calls take effect in the order they are made.
+   * @returns The action's result.
+   */
+  private respond<T>(method: keyof GmailClient, action: () => T): Promise<T> {
+    return new Promise((resolve) => {
+      if (this.failNext?.method === method) {
+        const { error } = this.failNext;
+        this.failNext = undefined;
+        throw error;
+      }
+      resolve(action());
+    });
   }
 
-  async getProfileEmail(): Promise<string> {
-    this.maybeFail("getProfileEmail");
-    return this.email;
-  }
-
-  async listMessageIds(query: string): Promise<string[]> {
-    this.maybeFail("listMessageIds");
+  /**
+   * Evaluates the two query forms the app sends; any other query is a programming error.
+   *
+   * @param query - SCAN_QUERY, or `from:(address)`.
+   * @returns The live messages it matches, in mailbox order.
+   */
+  private search(query: string): FakeMessage[] {
     const live = [...this.messages.values()].filter(
       (m) => !m.labels.includes("SPAM") && !m.labels.includes("TRASH"),
     );
-    let matched: FakeMessage[];
-    const fromMatch = /^from:\((.*)\)$/.exec(query);
     if (query === SCAN_QUERY) {
-      const cutoff = this.now() - 30 * DAY_MS;
-      matched = live.filter(
+      const cutoff = this.now() - SCAN_WINDOW_DAYS * DAY_MS;
+      return live.filter(
         (m) => m.mentionsUnsubscribe && m.internalDate >= cutoff,
       );
-    } else if (fromMatch) {
-      const addr = fromMatch[1].trim().toLowerCase();
-      matched = live.filter(
-        (m) => addressOf(m.headers["from"]?.[0] ?? "") === addr,
-      );
-    } else {
+    }
+    const [, searched] = /^from:\((.*)\)$/.exec(query) ?? [];
+    if (searched === undefined)
       throw new Error(`FakeGmailClient: unsupported query "${query}"`);
-    }
-    return matched
-      .sort((a, b) => b.internalDate - a.internalDate)
-      .map((m) => m.id);
+    const address = searched.trim().toLowerCase();
+    return live.filter(
+      (m) => addressOf(m.headers["from"]?.[0] ?? "") === address,
+    );
   }
 
-  async getMessageMetadata(id: string): Promise<MessageMeta> {
-    this.maybeFail("getMessageMetadata");
-    const m = this.messages.get(id);
-    if (!m || this.failMetadataFor.has(id))
-      throw new Error(`FakeGmailClient: cannot read message ${id}`);
-    return {
-      id: m.id,
-      internalDate: m.internalDate,
-      headers: structuredClone(m.headers),
-    };
+  getProfileEmail(): Promise<string> {
+    return this.respond("getProfileEmail", () => this.email);
   }
 
-  async sendRaw(rfc822: string): Promise<void> {
-    this.maybeFail("sendRaw");
-    this.sent.push(rfc822);
+  listMessageIds(query: string): Promise<string[]> {
+    return this.respond("listMessageIds", () =>
+      this.search(query)
+        .sort((a, b) => b.internalDate - a.internalDate)
+        .map((m) => m.id),
+    );
   }
 
-  async archive(ids: string[]): Promise<void> {
-    this.maybeFail("archive");
-    for (const id of ids) {
+  getMessageMetadata(id: string): Promise<MessageMeta> {
+    return this.respond("getMessageMetadata", () => {
       const m = this.messages.get(id);
-      if (m) m.labels = m.labels.filter((l) => l !== "INBOX");
-    }
+      if (!m || this.failMetadataFor.has(id))
+        throw new Error(`FakeGmailClient: cannot read message ${id}`);
+      return {
+        id: m.id,
+        internalDate: m.internalDate,
+        headers: structuredClone(m.headers),
+      };
+    });
   }
 
-  async trash(ids: string[]): Promise<void> {
-    this.maybeFail("trash");
-    for (const id of ids) {
-      const m = this.messages.get(id);
-      if (m && !m.labels.includes("TRASH")) m.labels.push("TRASH");
-    }
+  sendRaw(rfc822: string): Promise<void> {
+    return this.respond("sendRaw", () => {
+      this.sent.push(rfc822);
+    });
+  }
+
+  archive(ids: string[]): Promise<void> {
+    return this.respond("archive", () => {
+      for (const id of ids) {
+        const m = this.messages.get(id);
+        if (m) m.labels = m.labels.filter((l) => l !== "INBOX");
+      }
+    });
+  }
+
+  trash(ids: string[]): Promise<void> {
+    return this.respond("trash", () => {
+      for (const id of ids) {
+        const m = this.messages.get(id);
+        if (m && !m.labels.includes("TRASH")) m.labels.push("TRASH");
+      }
+    });
   }
 }

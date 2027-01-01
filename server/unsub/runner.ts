@@ -3,6 +3,7 @@ import type {
   HistoryEntry,
   SenderResult,
   Subscription,
+  UnsubTargets,
 } from "../../shared/types";
 import { SCAN_CONCURRENCY, UNSUB_CONCURRENCY } from "../constants";
 import { AuthExpiredError, type GmailClient } from "../gmail/types";
@@ -22,10 +23,24 @@ export interface RunnerDeps {
   concurrency?: number;
 }
 
-type Attempt = Pick<
-  SenderResult,
-  "outcome" | "methodUsed" | "detail" | "manualUrl"
->;
+export interface RunOptions extends RunnerDeps {
+  /** Called as each sender finishes, in completion order. */
+  onResult: (r: SenderResult) => void;
+}
+
+type Attempt =
+  | {
+      outcome: "unsubscribed";
+      methodUsed: "one-click" | "mailto";
+      detail: string;
+    }
+  | {
+      outcome: "manual";
+      methodUsed: "manual";
+      detail: string;
+      manualUrl: string;
+    }
+  | { outcome: "failed"; detail: string };
 type Cleanup = NonNullable<SenderResult["cleanup"]>;
 
 const NOTHING_ATTEMPTED = "no automatic unsubscribe method";
@@ -45,9 +60,15 @@ const SEARCHABLE_SENDER = new RegExp(
 const messageOf = (err: unknown) =>
   err instanceof Error ? err.message : String(err);
 
-/** One-click → mailto → manual link → failed (§8). Earlier failures are kept in `detail`. */
+/**
+ * One-click → mailto → manual link → failed (§8). Earlier failures are kept in `detail`.
+ *
+ * @param targets - What the scan found in the sender's newest message.
+ * @param deps - Only the URL check, the POST and the mail client are used.
+ * @returns The first method that worked, or the best fallback left.
+ */
 async function attemptMethods(
-  { targets }: Subscription,
+  targets: UnsubTargets,
   deps: RunnerDeps,
 ): Promise<Attempt> {
   const steps: string[] = [];
@@ -86,6 +107,13 @@ async function attemptMethods(
   return { outcome: "failed", detail };
 }
 
+/**
+ * Maps an attempt to what history remembers, so the next scan can derive the row's status.
+ *
+ * @param a - Its `manual` outcome is stored as `manual-pending` until the user confirms it.
+ * @param at - Epoch milliseconds, later compared with the sender's newest mail.
+ * @returns The record to store under the sender's address.
+ */
 function historyEntry(a: Attempt, at: number): HistoryEntry {
   switch (a.outcome) {
     case "unsubscribed":
@@ -112,6 +140,11 @@ function historyEntry(a: Attempt, at: number): HistoryEntry {
  * Gmail's from: search can match other senders (lookalikes), so each hit's From header is checked
  * against the exact address. Messages whose metadata can't be read are counted, not touched.
  * AuthExpiredError propagates once the pool has settled.
+ *
+ * @param sender - Lowercased, as parseFrom returns it.
+ * @param ids - Every hit of the search, lookalikes included.
+ * @param gmail - Reads one message's metadata per id.
+ * @returns The ids that are safe to clean up, and how many could not be read.
  */
 async function verifiedSenderIds(
   sender: string,
@@ -124,7 +157,8 @@ async function verifiedSenderIds(
     if (authError) throw authError;
     try {
       const meta = await gmail.getMessageMetadata(id);
-      return parseFrom(meta.headers["from"]?.[0])?.address === sender;
+      const from = parseFrom(meta.headers["from"]?.[0]);
+      return from?.address === sender ? id : undefined;
     } catch (err) {
       if (err instanceof AuthExpiredError) authError ??= err;
       throw err;
@@ -133,14 +167,21 @@ async function verifiedSenderIds(
   if (authError) throw authError;
   const verified: string[] = [];
   let unchecked = 0;
-  settled.forEach((s, i) => {
+  for (const s of settled) {
     if (s.status === "rejected") unchecked++;
-    else if (s.value) verified.push(ids[i]!);
-  });
+    else if (s.value !== undefined) verified.push(s.value);
+  }
   return { verified, unchecked };
 }
 
-/** Archives or trashes the sender's verified mail (all time). Only AuthExpiredError escapes. */
+/**
+ * Archives or trashes the sender's verified mail (all time). Only AuthExpiredError escapes.
+ *
+ * @param sender - Refused unless it reads as one plain search term (SEARCHABLE_SENDER).
+ * @param mode - Archiving removes the INBOX label; trashing is undone from Gmail's trash.
+ * @param gmail - The signed-in user's mailbox.
+ * @returns `ok: false` with an error when anything was refused, failed or left in place.
+ */
 async function cleanUp(
   sender: string,
   mode: "archive" | "trash",
@@ -168,7 +209,7 @@ async function cleanUp(
       mode,
       ok: false,
       count: verified.length,
-      error: `${unchecked} emails couldn't be checked and were left in place`,
+      error: `${String(unchecked)} emails couldn't be checked and were left in place`,
     };
   } catch (err) {
     if (err instanceof AuthExpiredError) throw err;
@@ -179,6 +220,11 @@ async function cleanUp(
 /**
  * Unsubscribes one sender, records history, then cleans up (unless the outcome is failed).
  * AuthExpiredError propagates; any other exception becomes a failed result.
+ *
+ * @param sub - The scanned row; its targets decide which methods are tried.
+ * @param cleanup - `leave` never touches the mailbox.
+ * @param deps - Gmail, history and the network calls, injected so tests and demo mode can fake them.
+ * @returns What happened, in the shape the API sends to the UI.
  */
 export async function unsubscribeSender(
   sub: Subscription,
@@ -187,7 +233,7 @@ export async function unsubscribeSender(
 ): Promise<SenderResult> {
   const now = deps.now ?? Date.now;
   try {
-    const attempt = await attemptMethods(sub, deps);
+    const attempt = await attemptMethods(sub.targets, deps);
     await deps.history.set(sub.sender, historyEntry(attempt, now()));
     const result: SenderResult = { sender: sub.sender, ...attempt };
     if (cleanup !== "leave" && attempt.outcome !== "failed") {
@@ -210,22 +256,26 @@ export async function unsubscribeSender(
  * After an AuthExpiredError no new sender starts; in-flight ones finish, then the run rejects with it.
  * Resolves with the results in input order. The runner produces no row Status: callers derive it
  * with statusFromResult (shared/status.ts), e.g. in onResult.
+ *
+ * @param subs - Started in this order.
+ * @param cleanup - Applied to every sender that did not fail.
+ * @param run - The runner's dependencies plus the per-sender callback.
+ * @returns One result per sender, in input order.
  */
 export async function runUnsubscribe(
   subs: Subscription[],
   cleanup: CleanupMode,
-  deps: RunnerDeps,
-  onResult: (r: SenderResult) => void,
+  run: RunOptions,
 ): Promise<SenderResult[]> {
   let authError: AuthExpiredError | undefined;
   const settled = await mapLimit(
     subs,
-    deps.concurrency ?? UNSUB_CONCURRENCY,
+    run.concurrency ?? UNSUB_CONCURRENCY,
     async (sub) => {
       if (authError) return undefined;
       try {
-        const result = await unsubscribeSender(sub, cleanup, deps);
-        onResult(result);
+        const result = await unsubscribeSender(sub, cleanup, run);
+        run.onResult(result);
         return result;
       } catch (err) {
         if (err instanceof AuthExpiredError) authError ??= err;

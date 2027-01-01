@@ -8,7 +8,7 @@ const app = express();
 app.use(hostGuard(PORT), csrfGuard(PORT));
 app.get("/x", (_req, res) => void res.send("ok"));
 app.post("/x", (_req, res) => void res.send("ok"));
-const host = `127.0.0.1:${PORT}`;
+const host = `127.0.0.1:${String(PORT)}`;
 
 describe("hostGuard", () => {
   it("Host evil.com → 403", async () => {
@@ -23,7 +23,11 @@ describe("hostGuard", () => {
   });
   it("Host localhost:<port> → allowed", async () => {
     expect(
-      (await request(app).get("/x").set("Host", `localhost:${PORT}`)).status,
+      (
+        await request(app)
+          .get("/x")
+          .set("Host", `localhost:${String(PORT)}`)
+      ).status,
     ).toBe(200);
   });
 });
@@ -35,6 +39,10 @@ describe("csrfGuard", () => {
       .set("Host", host)
       .set("Content-Type", "text/plain")
       .send("hi");
+    expect(r.status).toBe(415);
+  });
+  it("POST without a content type → 415", async () => {
+    const r = await request(app).post("/x").set("Host", host);
     expect(r.status).toBe(415);
   });
   it("POST with JSON and Origin http://evil.com → 403", async () => {
@@ -54,7 +62,7 @@ describe("csrfGuard", () => {
     const r = await request(app)
       .post("/x")
       .set("Host", host)
-      .set("Origin", `http://127.0.0.1:${PORT}`)
+      .set("Origin", `http://${host}`)
       .send({});
     expect(r.status).toBe(200);
   });

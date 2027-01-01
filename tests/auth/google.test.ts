@@ -2,7 +2,14 @@ import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { OAuth2Client } from "google-auth-library";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+  type MockInstance,
+} from "vitest";
 import {
   GoogleAuth,
   InvalidStateError,
@@ -16,20 +23,16 @@ let tokens: TokenStore;
 let client: OAuth2Client;
 let now: number;
 let auth: GoogleAuth;
-let getToken: ReturnType<typeof vi.spyOn>;
+let getToken: MockInstance<OAuth2Client["getToken"]>;
 
-function make(): GoogleAuth {
-  return new GoogleAuth({
-    clientId: "id",
-    clientSecret: "secret",
-    redirectUri: REDIRECT,
-    tokens,
-    now: () => now,
-    oauthClient: client,
-  });
-}
+/**
+ * Reads the state that Google would send back to the callback.
+ *
+ * @param url - From createAuthUrl.
+ * @returns Empty when the URL has none, which no callback accepts.
+ */
 function stateOf(url: string): string {
-  return new URL(url).searchParams.get("state")!;
+  return new URL(url).searchParams.get("state") ?? "";
 }
 
 beforeEach(async () => {
@@ -48,10 +51,17 @@ beforeEach(async () => {
   } as never);
   // Never reach Google from a test: logout revokes through revokeToken.
   vi.spyOn(client, "revokeToken").mockResolvedValue({} as never);
-  auth = make();
+  auth = new GoogleAuth({
+    clientId: "id",
+    clientSecret: "secret",
+    redirectUri: REDIRECT,
+    tokens,
+    now: () => now,
+    oauthClient: client,
+  });
 });
 
-describe("GoogleAuth", () => {
+describe("GoogleAuth: sign-in", () => {
   it("createAuthUrl includes gmail.modify scope, access_type=offline, prompt=consent, redirect_uri, and a 64-hex state", () => {
     const p = new URL(auth.createAuthUrl()).searchParams;
     expect(p.get("scope")).toBe(GMAIL_SCOPE);
@@ -78,6 +88,16 @@ describe("GoogleAuth", () => {
     expect(auth.authError).toBeUndefined();
   });
 
+  it("a token file that can't be written fails the callback and leaves the client signed out", async () => {
+    vi.spyOn(tokens, "save").mockRejectedValueOnce(new Error("EACCES"));
+    await expect(
+      auth.handleCallback("c", stateOf(auth.createAuthUrl())),
+    ).rejects.toThrow("EACCES");
+    expect(auth.isSignedIn()).toBe(false);
+  });
+});
+
+describe("GoogleAuth: failed code exchange", () => {
   it("a failed code exchange becomes TokenExchangeError with Google's error as the reason, and signs nobody in", async () => {
     const rejected = Object.assign(new Error("invalid_client"), {
       status: 401,
@@ -94,7 +114,7 @@ describe("GoogleAuth", () => {
     expect((err as TokenExchangeError).reason).toBe(
       "invalid_client (Unauthorized)",
     );
-    expect(String((err as Error).message)).not.toContain("secret-code");
+    expect((err as Error).message).not.toContain("secret-code");
     expect(auth.isSignedIn()).toBe(false);
     expect(await tokens.load()).toBeNull();
   });
@@ -114,15 +134,9 @@ describe("GoogleAuth", () => {
       .catch((e: unknown) => e)) as TokenExchangeError;
     expect(err.reason).toBe(`${"x".repeat(200)}…`);
   });
+});
 
-  it("a token file that can't be written fails the callback and leaves the client signed out", async () => {
-    vi.spyOn(tokens, "save").mockRejectedValueOnce(new Error("EACCES"));
-    await expect(
-      auth.handleCallback("c", stateOf(auth.createAuthUrl())),
-    ).rejects.toThrow("EACCES");
-    expect(auth.isSignedIn()).toBe(false);
-  });
-
+describe("GoogleAuth: OAuth state", () => {
   it("state is single-use", async () => {
     const state = stateOf(auth.createAuthUrl());
     await auth.handleCallback("c", state);
@@ -160,7 +174,9 @@ describe("GoogleAuth", () => {
       auth.handleCallback(undefined, stateOf(auth.createAuthUrl())),
     ).rejects.toBeInstanceOf(InvalidStateError);
   });
+});
 
+describe("GoogleAuth: stored tokens", () => {
   it("init loads persisted tokens (isSignedIn true after restart)", async () => {
     await tokens.save({ access_token: "a", refresh_token: "r" });
     const restarted = new GoogleAuth({
@@ -178,15 +194,30 @@ describe("GoogleAuth", () => {
     await auth.handleCallback("c", stateOf(auth.createAuthUrl()));
     await auth.init();
     client.emit("tokens", { access_token: "a2", expiry_date: 123 });
-    await vi.waitFor(async () =>
+    await vi.waitFor(async () => {
       expect(await tokens.load()).toMatchObject({
         access_token: "a2",
         refresh_token: "r1",
-      }),
-    );
+      });
+    });
     expect(auth.isSignedIn()).toBe(true);
   });
 
+  it("a token refresh that finishes after logout or expiry doesn't write tokens.json again", async () => {
+    await auth.handleCallback("c", stateOf(auth.createAuthUrl()));
+    await auth.init();
+    await auth.logout();
+    const save = vi.spyOn(tokens, "save");
+    client.emit("tokens", { access_token: "late", expiry_date: 1 });
+    await auth.handleCallback("c2", stateOf(auth.createAuthUrl()));
+    await auth.markExpired();
+    client.emit("tokens", { access_token: "later", expiry_date: 2 });
+    expect(save).toHaveBeenCalledTimes(1); // Only the second sign-in's own save
+    expect(await tokens.load()).toBeNull();
+  });
+});
+
+describe("GoogleAuth: expiry and sign-out", () => {
   it('markExpired clears tokens and sets authError "expired"', async () => {
     await auth.handleCallback("c", stateOf(auth.createAuthUrl()));
     await auth.markExpired();
@@ -214,19 +245,6 @@ describe("GoogleAuth", () => {
     expect(revoke).toHaveBeenCalledWith("a-only");
   });
 
-  it("a token refresh that finishes after logout or expiry doesn't write tokens.json again", async () => {
-    await auth.handleCallback("c", stateOf(auth.createAuthUrl()));
-    await auth.init();
-    await auth.logout();
-    const save = vi.spyOn(tokens, "save");
-    client.emit("tokens", { access_token: "late", expiry_date: 1 });
-    await auth.handleCallback("c2", stateOf(auth.createAuthUrl()));
-    await auth.markExpired();
-    client.emit("tokens", { access_token: "later", expiry_date: 2 });
-    expect(save).toHaveBeenCalledTimes(1); // only the second sign-in's own save
-    expect(await tokens.load()).toBeNull();
-  });
-
   it("logout swallows revoke errors and clears tokens", async () => {
     await auth.handleCallback("c", stateOf(auth.createAuthUrl()));
     const revoke = vi
@@ -237,5 +255,65 @@ describe("GoogleAuth", () => {
     expect(await tokens.load()).toBeNull();
     expect(auth.isSignedIn()).toBe(false);
     expect(auth.authError).toBeUndefined();
+  });
+});
+
+describe("GoogleAuth: edge cases", () => {
+  it("an OAuth error without a description is the reason on its own, and a thrown non-Error is shown as text", async () => {
+    getToken.mockRejectedValueOnce({
+      response: { data: { error: "invalid_grant" } },
+    });
+    await expect(
+      auth.handleCallback("c", stateOf(auth.createAuthUrl())),
+    ).rejects.toMatchObject({ reason: "invalid_grant" });
+    getToken.mockRejectedValueOnce("socket closed");
+    await expect(
+      auth.handleCallback("c", stateOf(auth.createAuthUrl())),
+    ).rejects.toMatchObject({ reason: "socket closed" });
+  });
+
+  it("starting another sign-in keeps the pending ones that have not expired", async () => {
+    const expired = stateOf(auth.createAuthUrl());
+    now += OAUTH_STATE_TTL_MS;
+    const live = stateOf(auth.createAuthUrl());
+    now += 1;
+    const newest = stateOf(auth.createAuthUrl());
+    await expect(auth.handleCallback("c", expired)).rejects.toBeInstanceOf(
+      InvalidStateError,
+    );
+    await expect(auth.handleCallback("c", live)).resolves.toBeUndefined();
+    await expect(auth.handleCallback("c", newest)).resolves.toBeUndefined();
+  });
+
+  it("calling init twice saves a refreshed token once", async () => {
+    await auth.handleCallback("c", stateOf(auth.createAuthUrl()));
+    await auth.init();
+    await auth.init();
+    const save = vi.spyOn(tokens, "save");
+    client.emit("tokens", { access_token: "a2" });
+    expect(save).toHaveBeenCalledTimes(1);
+  });
+
+  it("a refreshed token that can't be saved is logged, and the user stays signed in", async () => {
+    await auth.handleCallback("c", stateOf(auth.createAuthUrl()));
+    await auth.init();
+    const denied = new Error("EACCES");
+    vi.spyOn(tokens, "save").mockRejectedValueOnce(denied);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    client.emit("tokens", { access_token: "a2" });
+    await vi.waitFor(() => {
+      expect(warn).toHaveBeenCalledWith(
+        "Failed to persist refreshed tokens:",
+        denied,
+      );
+    });
+    warn.mockRestore();
+    expect(auth.isSignedIn()).toBe(true);
+  });
+
+  it("logout without tokens asks Google for nothing", async () => {
+    const revoke = vi.spyOn(client, "revokeToken");
+    await auth.logout();
+    expect(revoke).not.toHaveBeenCalled();
   });
 });

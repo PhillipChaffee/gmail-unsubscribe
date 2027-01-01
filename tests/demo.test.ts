@@ -1,3 +1,4 @@
+import { once } from "node:events";
 import http from "node:http";
 import { mkdtemp } from "node:fs/promises";
 import type { AddressInfo } from "node:net";
@@ -5,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import express from "express";
 import request from "supertest";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it, onTestFinished } from "vitest";
 import {
   createDemoMailbox,
   demoBaseUrl,
@@ -15,6 +16,7 @@ import {
 import { FakeGmailClient } from "../server/gmail/fake";
 import { scanMailbox } from "../server/scan/scanner";
 import { HistoryStore } from "../server/store/history";
+import { present } from "./support/values";
 
 const NOW = 1_700_000_000_000;
 const BASE = demoBaseUrl(3000);
@@ -72,10 +74,13 @@ describe("createDemoMailbox", () => {
     expect(spam).toHaveLength(1);
     expect(old).toHaveLength(1);
     const senderOf = (m: (typeof mailbox)[number]) =>
-      /<([^>]+)>/.exec(m.headers["from"]![0]!)![1]!.toLowerCase();
+      present(
+        /<([^>]+)>/.exec(m.headers["from"]?.[0] ?? "")?.[1],
+        `From address of ${m.id}`,
+      ).toLowerCase();
     const scanned = new Set(subs.map((s) => s.sender));
-    expect(scanned.has(senderOf(spam[0]!))).toBe(false);
-    expect(scanned.has(senderOf(old[0]!))).toBe(false);
+    for (const m of [...spam, ...old])
+      expect(scanned.has(senderOf(m)), m.id).toBe(false);
   });
 
   it("gives every message a unique id", () => {
@@ -92,24 +97,20 @@ describe("fakeEndpointsRouter", () => {
     expect((await request(app).post("/__fake/unsub/fail/a1")).status).toBe(500);
     const redirect = await request(app).post("/__fake/unsub/redirect/a1");
     expect(redirect.status).toBe(302);
-    expect(redirect.headers.location).toBe("/");
+    expect(redirect.headers["location"]).toBe("/");
   });
 });
 
 describe("demoOneClick", () => {
-  let server: http.Server | undefined;
-  afterEach(async () => {
-    await new Promise<void>((resolve) =>
-      server ? server.close(() => resolve()) : resolve(),
-    );
-    server = undefined;
-  });
-
   it("allows the demo's https fake URLs and delivers them to the plain-http fake endpoints", async () => {
-    server = http.createServer(express().use("/__fake", fakeEndpointsRouter()));
-    await new Promise<void>((resolve) =>
-      server!.listen(0, "127.0.0.1", resolve),
+    const server = http.createServer(
+      express().use("/__fake", fakeEndpointsRouter()),
     );
+    onTestFinished(() => {
+      server.close();
+    });
+    server.listen(0, "127.0.0.1");
+    await once(server, "listening");
     const port = (server.address() as AddressInfo).port;
     const { checkUrl, postOneClick } = demoOneClick(port);
     const url = (path: string) =>
@@ -117,12 +118,15 @@ describe("demoOneClick", () => {
 
     expect(await checkUrl(url("ok"))).toEqual({ ok: true });
     expect(
-      await checkUrl(`http://127.0.0.1:${port}/__fake/unsub/ok/x1`),
+      await checkUrl(`http://127.0.0.1:${String(port)}/__fake/unsub/ok/x1`),
     ).toEqual({ ok: true }); // §9's demo allowance
     expect(await postOneClick(url("ok"))).toEqual({
       ok: true,
       detail: "HTTP 200",
     });
+    expect(
+      await postOneClick(`http://127.0.0.1:${String(port)}/__fake/unsub/ok/x1`),
+    ).toEqual({ ok: true, detail: "HTTP 200" });
     expect(await postOneClick(url("fail"))).toEqual({
       ok: false,
       detail: "HTTP 500",

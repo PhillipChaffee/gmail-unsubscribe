@@ -1,13 +1,14 @@
-import { mkdtemp, writeFile } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { HistoryStore } from "../../server/store/history";
 import type { HistoryEntry } from "../../shared/types";
 
+const FILE_NAME = "history.json";
 let file: string;
 beforeEach(async () => {
-  file = join(await mkdtemp(join(tmpdir(), "history-test-")), "history.json");
+  file = join(await mkdtemp(join(tmpdir(), "history-test-")), FILE_NAME);
 });
 
 const entry = (detail: string): HistoryEntry => ({
@@ -30,7 +31,7 @@ describe("HistoryStore", () => {
     const s = await HistoryStore.open(file);
     await Promise.all(
       Array.from({ length: 20 }, (_, i) =>
-        s.set(`s${i}@x.com`, entry(`d${i}`)),
+        s.set(`s${String(i)}@x.com`, entry(`d${String(i)}`)),
       ),
     );
     const r = await HistoryStore.open(file);
@@ -63,5 +64,16 @@ describe("HistoryStore", () => {
     await s.clear();
     expect(s.all()).toEqual({});
     expect(Object.keys((await HistoryStore.open(file)).all())).toHaveLength(0);
+  });
+
+  it("a failed write rejects its set() and does not block the next one", async () => {
+    const parent = join(await mkdtemp(join(tmpdir(), "history-test-")), "data");
+    const s = await HistoryStore.open(join(parent, FILE_NAME));
+    await writeFile(parent, "a file where the folder should go");
+    await expect(s.set("a@x.com", entry("first"))).rejects.toThrow();
+    await rm(parent);
+    await s.set("b@x.com", entry("second"));
+    const r = await HistoryStore.open(join(parent, FILE_NAME));
+    expect(Object.keys(r.all())).toEqual(["a@x.com", "b@x.com"]);
   });
 });

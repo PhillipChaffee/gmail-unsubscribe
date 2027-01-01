@@ -32,6 +32,9 @@ describe("mapLimit", () => {
     ]);
     expect(res[0]).toEqual({ status: "fulfilled", value: 10 });
     expect(res[3]).toEqual({ status: "fulfilled", value: 43 });
-    expect((res[2] as PromiseRejectedResult).reason.message).toBe("boom");
+    expect(res[2]).toEqual({
+      status: "rejected",
+      reason: new Error("boom"),
+    });
   });
 });

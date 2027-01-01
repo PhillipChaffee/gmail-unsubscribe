@@ -5,7 +5,7 @@ import { FakeGmailClient, fakeMessage } from "../../server/gmail/fake";
 const NOW = 1_700_000_000_000;
 const mk = (spec: Parameters<typeof fakeMessage>[0]) => fakeMessage(spec, NOW);
 
-describe("FakeGmailClient", () => {
+describe("FakeGmailClient: search", () => {
   it("scan query excludes SPAM, TRASH, older than 30d, and mentionsUnsubscribe=false", async () => {
     const c = new FakeGmailClient({
       now: () => NOW,
@@ -42,6 +42,13 @@ describe("FakeGmailClient", () => {
     ]);
   });
 
+  it("unknown query throws", async () => {
+    const c = new FakeGmailClient();
+    await expect(c.listMessageIds("label:foo")).rejects.toThrow(/unsupported/i);
+  });
+});
+
+describe("FakeGmailClient", () => {
   it("archive removes INBOX; trash adds TRASH (then excluded from scan query)", async () => {
     const c = new FakeGmailClient({
       now: () => NOW,
@@ -51,9 +58,9 @@ describe("FakeGmailClient", () => {
       ],
     });
     await c.archive(["1"]);
-    expect(c.messages.get("1")!.labels).toEqual([]);
+    expect(c.messages.get("1")?.labels).toEqual([]);
     await c.trash(["2"]);
-    expect(c.messages.get("2")!.labels).toContain("TRASH");
+    expect(c.messages.get("2")?.labels).toContain("TRASH");
     await expect(c.listMessageIds(SCAN_QUERY)).resolves.toEqual(["1"]);
   });
 
@@ -87,7 +94,7 @@ describe("FakeGmailClient", () => {
     await expect(c.archive([])).resolves.toBeUndefined();
   });
 
-  it("reset replaces messages", async () => {
+  it("reset replaces messages", () => {
     const c = new FakeGmailClient({
       now: () => NOW,
       messages: [mk({ id: "1", from: "a@x.com", daysAgo: 1 })],
@@ -95,10 +102,17 @@ describe("FakeGmailClient", () => {
     c.reset([mk({ id: "9", from: "a@x.com", daysAgo: 1 })]);
     expect([...c.messages.keys()]).toEqual(["9"]);
   });
+});
 
-  it("unknown query throws", async () => {
-    const c = new FakeGmailClient();
-    await expect(c.listMessageIds("label:foo")).rejects.toThrow(/unsupported/i);
+describe("FakeGmailClient: repeated and unknown ids", () => {
+  it("trashing twice adds one TRASH label, and unknown ids are ignored", async () => {
+    const c = new FakeGmailClient({
+      messages: [mk({ id: "1", from: "a@x.com", daysAgo: 1 })],
+    });
+    await c.trash(["1", "1", "nope"]);
+    await c.archive(["1", "nope"]);
+    expect(c.messages.get("1")?.labels).toEqual(["TRASH"]);
+    expect([...c.messages.keys()]).toEqual(["1"]);
   });
 });
 
@@ -114,11 +128,11 @@ describe("fakeMessage", () => {
     expect(m.headers["list-unsubscribe-post"]).toEqual([
       "List-Unsubscribe=One-Click",
     ]);
-    expect(m.headers["dkim-signature"][0]).toContain("d=shop.example");
-    expect(m.headers["dkim-signature"][0]).toContain(
+    expect(m.headers["dkim-signature"]?.[0]).toContain("d=shop.example");
+    expect(m.headers["dkim-signature"]?.[0]).toContain(
       "h=from:subject:list-unsubscribe:list-unsubscribe-post",
     );
-    expect(m.headers["authentication-results"][0]).toMatch(
+    expect(m.headers["authentication-results"]?.[0]).toMatch(
       /^mx\.google\.com; dkim=pass header\.i=@shop\.example/,
     );
   });
@@ -132,7 +146,7 @@ describe("fakeMessage", () => {
       dkim: "fail",
     });
     expect(m.headers["list-unsubscribe-post"]).toBeUndefined();
-    expect(m.headers["authentication-results"][0]).toContain("dkim=fail");
+    expect(m.headers["authentication-results"]?.[0]).toContain("dkim=fail");
   });
 
   it('fakeMessage(dkim:"none") omits DKIM-Signature and Authentication-Results', () => {

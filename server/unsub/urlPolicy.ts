@@ -1,60 +1,76 @@
 import dns from "node:dns/promises";
 import net from "node:net";
 
-export type Resolver = (host: string) => Promise<string[]>;
+type Resolver = (host: string) => Promise<string[]>;
 export type UrlCheck = { ok: true } | { ok: false; reason: string };
 export interface UrlPolicyOptions {
   resolve?: Resolver;
   allowPrefixes?: string[];
 }
 
+const BLOCKED_IPV4 = [
+  { net: "0.0.0.0", prefix: 8 },
+  { net: "10.0.0.0", prefix: 8 },
+  { net: "100.64.0.0", prefix: 10 },
+  { net: "127.0.0.0", prefix: 8 },
+  { net: "169.254.0.0", prefix: 16 },
+  { net: "172.16.0.0", prefix: 12 },
+  { net: "192.0.0.0", prefix: 24 }, // IETF protocol assignments
+  { net: "192.168.0.0", prefix: 16 },
+  { net: "198.18.0.0", prefix: 15 }, // Benchmarking
+  { net: "224.0.0.0", prefix: 4 }, // Multicast
+  { net: "240.0.0.0", prefix: 4 }, // Reserved, includes 255.255.255.255
+];
+const BLOCKED_IPV6 = [
+  { net: "::", prefix: 96 }, // Unspecified, loopback and IPv4-compatible (::127.0.0.1)
+  { net: "fc00::", prefix: 7 },
+  { net: "fe80::", prefix: 10 },
+  { net: "ff00::", prefix: 8 },
+];
 const blocked = new net.BlockList();
-for (const [net4, prefix] of [
-  ["0.0.0.0", 8],
-  ["10.0.0.0", 8],
-  ["100.64.0.0", 10],
-  ["127.0.0.0", 8],
-  ["169.254.0.0", 16],
-  ["172.16.0.0", 12],
-  ["192.0.0.0", 24], // IETF protocol assignments
-  ["192.168.0.0", 16],
-  ["198.18.0.0", 15], // benchmarking
-  ["224.0.0.0", 4], // multicast
-  ["240.0.0.0", 4], // reserved, includes 255.255.255.255
-] as const) {
-  blocked.addSubnet(net4, prefix, "ipv4");
-}
-for (const [net6, prefix] of [
-  ["::", 96], // unspecified, loopback and IPv4-compatible (::127.0.0.1)
-  ["fc00::", 7],
-  ["fe80::", 10],
-  ["ff00::", 8],
-] as const) {
-  blocked.addSubnet(net6, prefix, "ipv6");
-}
+for (const range of BLOCKED_IPV4)
+  blocked.addSubnet(range.net, range.prefix, "ipv4");
+for (const range of BLOCKED_IPV6)
+  blocked.addSubnet(range.net, range.prefix, "ipv6");
 
 const MAPPED_DOTTED = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i;
 const MAPPED_HEX = /^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/i;
 
-/** True for addresses that must never be fetched. Unparseable input is treated as blocked. */
+const BYTE_BITS = 8;
+const BYTE_MASK = 0xff;
+
+/**
+ * True for addresses that must never be fetched. Unparseable input is treated as blocked.
+ *
+ * @param ip - IPv4, or IPv6 with or without brackets; an IPv4-mapped one is judged as its IPv4.
+ * @returns False only for a valid address outside every blocked range.
+ */
 export function isBlockedIp(ip: string): boolean {
   const bare = ip.startsWith("[") && ip.endsWith("]") ? ip.slice(1, -1) : ip;
-  const dotted = MAPPED_DOTTED.exec(bare);
-  if (dotted) return isBlockedIp(dotted[1]);
-  const hex = MAPPED_HEX.exec(bare);
-  if (hex) {
-    const hi = parseInt(hex[1], 16);
-    const lo = parseInt(hex[2], 16);
-    return isBlockedIp(`${hi >> 8}.${hi & 255}.${lo >> 8}.${lo & 255}`);
+  const [, dotted] = MAPPED_DOTTED.exec(bare) ?? [];
+  if (dotted !== undefined) return isBlockedIp(dotted);
+  const [, high, low] = MAPPED_HEX.exec(bare) ?? [];
+  if (high !== undefined && low !== undefined) {
+    const bytes = [high, low].flatMap((group) => {
+      const value = parseInt(group, 16);
+      return [value >> BYTE_BITS, value & BYTE_MASK];
+    });
+    return isBlockedIp(bytes.join("."));
   }
-  const family = net.isIP(bare);
-  if (family === 0) return true;
-  return blocked.check(bare, family === 4 ? "ipv4" : "ipv6");
+  if (net.isIP(bare) === 0) return true;
+  return blocked.check(bare, net.isIPv4(bare) ? "ipv4" : "ipv6");
 }
 
 const defaultResolve: Resolver = async (host) =>
   (await dns.lookup(host, { all: true })).map((a) => a.address);
 
+/**
+ * Decides whether the server may POST to a sender-supplied URL (SSRF guard).
+ *
+ * @param url - Sender-controlled, from a List-Unsubscribe header.
+ * @param opts - `allowPrefixes` skips every check; demo mode uses it for its own fake endpoints.
+ * @returns Ok only for https to a public address; every address the host resolves to is checked.
+ */
 export async function checkOneClickUrl(
   url: string,
   opts: UrlPolicyOptions = {},

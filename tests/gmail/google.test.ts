@@ -5,13 +5,26 @@ import { AuthExpiredError, METADATA_HEADERS } from "../../server/gmail/types";
 
 const noSleep = { sleep: async () => {}, random: () => 0 };
 
+type ApiCall<Params> = (params: Params) => Promise<unknown>;
+
+/**
+ * Replaces the Gmail API under a real GoogleGmailClient, without retry delays.
+ *
+ * @returns The client and the stubbed API methods.
+ */
 function stub() {
   const messages = {
     list: vi.fn(),
     get: vi.fn(),
-    send: vi.fn().mockResolvedValue({ data: {} }),
-    batchModify: vi.fn().mockResolvedValue({ data: {} }),
-    trash: vi.fn().mockResolvedValue({ data: {} }),
+    send: vi
+      .fn<ApiCall<gmail_v1.Params$Resource$Users$Messages$Send>>()
+      .mockResolvedValue({ data: {} }),
+    batchModify: vi
+      .fn<ApiCall<gmail_v1.Params$Resource$Users$Messages$Batchmodify>>()
+      .mockResolvedValue({ data: {} }),
+    trash: vi
+      .fn<ApiCall<gmail_v1.Params$Resource$Users$Messages$Trash>>()
+      .mockResolvedValue({ data: {} }),
   };
   const getProfile = vi.fn();
   const api = { users: { messages, getProfile } } as unknown as gmail_v1.Gmail;
@@ -23,7 +36,7 @@ function stub() {
   };
 }
 
-describe("GoogleGmailClient", () => {
+describe("GoogleGmailClient: profile and message list", () => {
   it("getProfileEmail returns emailAddress", async () => {
     const s = stub();
     s.getProfile.mockResolvedValue({
@@ -69,7 +82,9 @@ describe("GoogleGmailClient", () => {
     s.messages.list.mockResolvedValue({ data: {} });
     await expect(s.client.listMessageIds("q")).resolves.toEqual([]);
   });
+});
 
+describe("GoogleGmailClient: message metadata", () => {
   it("getMessageMetadata requests format metadata with METADATA_HEADERS and lowercases header names, keeping repeated headers in order", async () => {
     const s = stub();
     s.messages.get.mockResolvedValue({
@@ -103,28 +118,31 @@ describe("GoogleGmailClient", () => {
       },
     });
   });
+});
 
+describe("GoogleGmailClient: sending and archiving", () => {
   it("sendRaw base64url-encodes (no +, /, or = padding)", async () => {
     const s = stub();
     const raw = "Subject: ÿþ?>>>\r\n\r\nbody~~";
     await s.client.sendRaw(raw);
-    const sent = s.messages.send.mock.calls[0][0].requestBody.raw as string;
+    const [params] = s.messages.send.mock.calls[0] ?? [];
+    const sent = params?.requestBody?.raw ?? "";
     expect(sent).toMatch(/^[A-Za-z0-9_-]+$/);
     expect(Buffer.from(sent, "base64url").toString("utf8")).toBe(raw);
-    expect(s.messages.send.mock.calls[0][0].userId).toBe("me");
+    expect(params?.userId).toBe("me");
   });
 
   it("archive chunks 2500 ids into 1000/1000/500 batchModify calls removing INBOX", async () => {
     const s = stub();
-    const ids = Array.from({ length: 2500 }, (_, i) => `id${i}`);
+    const ids = Array.from({ length: 2500 }, (_, i) => `id${String(i)}`);
     await s.client.archive(ids);
     const calls = s.messages.batchModify.mock.calls.map((c) => c[0]);
-    expect(calls.map((c) => c.requestBody.ids.length)).toEqual([
+    expect(calls.map((c) => c.requestBody?.ids?.length)).toEqual([
       1000, 1000, 500,
     ]);
     for (const c of calls) {
       expect(c.userId).toBe("me");
-      expect(c.requestBody.removeLabelIds).toEqual(["INBOX"]);
+      expect(c.requestBody?.removeLabelIds).toEqual(["INBOX"]);
     }
   });
 
@@ -133,7 +151,9 @@ describe("GoogleGmailClient", () => {
     await s.client.archive([]);
     expect(s.messages.batchModify).not.toHaveBeenCalled();
   });
+});
 
+describe("GoogleGmailClient: trash", () => {
   it("trash calls messages.trash once per id", async () => {
     const s = stub();
     await s.client.trash(["a", "b", "c"]);
@@ -146,10 +166,11 @@ describe("GoogleGmailClient", () => {
 
   it("trash throws a summary error when some ids fail after retries", async () => {
     const s = stub();
-    s.messages.trash.mockImplementation(async ({ id }: { id: string }) => {
-      if (id === "b") throw Object.assign(new Error("nope"), { status: 404 });
-      return { data: {} };
-    });
+    s.messages.trash.mockImplementation(({ id }) =>
+      id === "b"
+        ? Promise.reject(Object.assign(new Error("nope"), { status: 404 }))
+        : Promise.resolve({ data: {} }),
+    );
     await expect(s.client.trash(["a", "b", "c"])).rejects.toThrow(/1 of 3.*b/);
     expect(s.messages.trash).toHaveBeenCalledTimes(3);
   });
@@ -159,7 +180,7 @@ describe("GoogleGmailClient", () => {
     s.messages.trash.mockRejectedValue(
       Object.assign(new Error("nope"), { status: 404 }),
     );
-    const ids = Array.from({ length: 40 }, (_, i) => `id${i}`);
+    const ids = Array.from({ length: 40 }, (_, i) => `id${String(i)}`);
     await expect(s.client.trash(ids)).rejects.toThrow(
       "Failed to trash 40 of 40 messages: id0, id1, id2, id3, id4 and 35 more",
     );
@@ -171,16 +192,19 @@ describe("GoogleGmailClient", () => {
       retry: noSleep,
       trashConcurrency: 1,
     });
-    s.messages.trash.mockImplementation(async ({ id }: { id: string }) => {
-      if (id === "b") throw Object.assign(new Error("unauth"), { status: 401 });
-      return { data: {} };
-    });
+    s.messages.trash.mockImplementation(({ id }) =>
+      id === "b"
+        ? Promise.reject(Object.assign(new Error("unauth"), { status: 401 }))
+        : Promise.resolve({ data: {} }),
+    );
     await expect(client.trash(["a", "b", "c", "d"])).rejects.toBeInstanceOf(
       AuthExpiredError,
     );
     expect(s.messages.trash.mock.calls.map((c) => c[0].id)).toEqual(["a", "b"]);
   });
+});
 
+describe("GoogleGmailClient: expired sign-in", () => {
   it("invalid_grant from the API surfaces as AuthExpiredError", async () => {
     const s = stub();
     s.getProfile.mockRejectedValue(
@@ -198,5 +222,46 @@ describe("GoogleGmailClient", () => {
       AuthExpiredError,
     );
     expect(s.messages.get).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("GoogleGmailClient: incomplete API answers", () => {
+  it("a profile without an address is an error", async () => {
+    const s = stub();
+    s.getProfile.mockResolvedValue({ data: {} });
+    await expect(s.client.getProfileEmail()).rejects.toThrow(
+      "Gmail profile has no emailAddress",
+    );
+  });
+
+  it("messages without an id are left out of the list", async () => {
+    const s = stub();
+    s.messages.list.mockResolvedValue({
+      data: { messages: [{ id: "a" }, {}, { id: null }] },
+    });
+    await expect(s.client.listMessageIds("q")).resolves.toEqual(["a"]);
+  });
+
+  it("metadata falls back to the requested id, drops nameless headers and reads a missing value as empty", async () => {
+    const s = stub();
+    s.messages.get.mockResolvedValueOnce({
+      data: {
+        internalDate: "5",
+        payload: { headers: [{ value: "x" }, { name: "Subject" }] },
+      },
+    });
+    await expect(s.client.getMessageMetadata("m1")).resolves.toEqual({
+      id: "m1",
+      internalDate: 5,
+      headers: { subject: [""] },
+    });
+    s.messages.get.mockResolvedValueOnce({
+      data: { id: "m2", internalDate: "6" },
+    });
+    await expect(s.client.getMessageMetadata("m2")).resolves.toEqual({
+      id: "m2",
+      internalDate: 6,
+      headers: {},
+    });
   });
 });

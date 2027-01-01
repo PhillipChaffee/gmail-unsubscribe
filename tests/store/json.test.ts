@@ -14,6 +14,10 @@ describe("json store", () => {
     expect(await readJson(join(dir, "nope.json"), { a: 1 })).toEqual({ a: 1 });
   });
 
+  it("readJson throws when the file exists but can't be read", async () => {
+    await expect(readJson(dir, null)).rejects.toMatchObject({ code: "EISDIR" });
+  });
+
   it("writeJsonAtomic then readJson round-trips and creates parent dirs", async () => {
     const p = join(dir, "a", "b", "x.json");
     await writeJsonAtomic(p, { hello: "world", n: [1, 2] });
@@ -36,7 +40,7 @@ describe("json store", () => {
       (f) => f.startsWith("bad.json.corrupt-") && f.endsWith(".json"),
     );
     expect(corrupt).toBeDefined();
-    expect(await readFile(join(dir, corrupt!), "utf8")).toBe("{not json");
+    expect(await readFile(join(dir, corrupt ?? ""), "utf8")).toBe("{not json");
   });
 
   it("no .tmp files are left behind after write", async () => {

@@ -11,6 +11,7 @@ import {
 const ARCHIVE_CHUNK = 1000;
 /** The trash error is shown in the results panel and polled every 500 ms: name a few ids, count the rest. */
 const MAX_NAMED_IDS = 5;
+const TRASH_CONCURRENCY = 8;
 
 export class GoogleGmailClient implements GmailClient {
   private readonly retry: RetryOptions | undefined;
@@ -21,10 +22,15 @@ export class GoogleGmailClient implements GmailClient {
     opts: { retry?: RetryOptions; trashConcurrency?: number } = {},
   ) {
     this.retry = opts.retry;
-    this.trashConcurrency = opts.trashConcurrency ?? 8;
+    this.trashConcurrency = opts.trashConcurrency ?? TRASH_CONCURRENCY;
   }
 
-  /** Runs one API call with retry; auth failures become AuthExpiredError. */
+  /**
+   * Runs one API call with retry; auth failures become AuthExpiredError.
+   *
+   * @param fn - Starts the request; called once per attempt.
+   * @returns The API response of the first successful attempt.
+   */
   private async call<T>(fn: () => Promise<T>): Promise<T> {
     try {
       return await withRetry(fn, this.retry);
@@ -47,13 +53,13 @@ export class GoogleGmailClient implements GmailClient {
     const ids: string[] = [];
     let pageToken: string | undefined;
     do {
-      const token = pageToken;
+      const page = pageToken === undefined ? {} : { pageToken };
       const { data } = await this.call(() =>
         this.api.users.messages.list({
           userId: "me",
           q: query,
           maxResults: 500,
-          pageToken: token,
+          ...page,
         }),
       );
       for (const m of data.messages ?? []) if (m.id) ids.push(m.id);
@@ -117,14 +123,14 @@ export class GoogleGmailClient implements GmailClient {
       }
     });
     if (authError) throw authError;
-    const failed = ids.filter((_id, i) => results[i]!.status === "rejected");
+    const failed = ids.filter((_id, i) => results[i]?.status === "rejected");
     if (failed.length > 0) {
       const more =
         failed.length > MAX_NAMED_IDS
-          ? ` and ${failed.length - MAX_NAMED_IDS} more`
+          ? ` and ${String(failed.length - MAX_NAMED_IDS)} more`
           : "";
       throw new Error(
-        `Failed to trash ${failed.length} of ${ids.length} messages: ${failed.slice(0, MAX_NAMED_IDS).join(", ")}${more}`,
+        `Failed to trash ${String(failed.length)} of ${String(ids.length)} messages: ${failed.slice(0, MAX_NAMED_IDS).join(", ")}${more}`,
       );
     }
   }

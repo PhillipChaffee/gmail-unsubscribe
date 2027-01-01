@@ -18,7 +18,13 @@ import type { HistoryStore } from "../store/history";
 import { mapLimit } from "../util/pool";
 import { analyzeMessage, type AnalyzedMessage } from "./headers";
 
-/** §7.3: a row's status from the sender's latest history entry. */
+/**
+ * §7.3: a row's status from the sender's latest history entry.
+ *
+ * @param lastReceived - Date of the sender's newest mail, in epoch milliseconds.
+ * @param entry - Undefined when the user never tried to unsubscribe from this sender.
+ * @returns `still-sending` when mail kept coming past the grace period after an unsubscribe.
+ */
 export function deriveStatus(
   lastReceived: number,
   entry: HistoryEntry | undefined,
@@ -45,7 +51,12 @@ export interface ScanDeps {
   onProgress?: (done: number, total: number) => void;
 }
 
-/** §7.1: list → fetch metadata → group by sender → derive status from history. */
+/**
+ * §7.1: list → fetch metadata → group by sender → derive status from history.
+ *
+ * @param deps - `onProgress` also counts messages that could not be read.
+ * @returns One row per sender, most mail first. `skipped` counts the unreadable messages.
+ */
 export async function scanMailbox(deps: ScanDeps): Promise<ScanResult> {
   const { gmail, history, onProgress } = deps;
   const ids = await gmail.listMessageIds(SCAN_QUERY);

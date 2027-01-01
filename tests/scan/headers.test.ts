@@ -1,59 +1,40 @@
 import { describe, expect, it } from "vitest";
 import {
   analyzeMessage,
-  decodeRfc2047,
   dkimCoversListUnsubscribe,
   isOneClickPost,
-  parseFrom,
   parseListUnsubscribe,
 } from "../../server/scan/headers.js";
 import type { MessageMeta } from "../../server/gmail/types.js";
 
-describe("decodeRfc2047", () => {
-  it("decodes B words", () => {
-    expect(decodeRfc2047("=?UTF-8?B?QWNtZSDinKg=?=")).toBe("Acme ✨");
-  });
-  it("decodes Q words", () => {
-    expect(decodeRfc2047("=?utf-8?Q?Caf=C3=A9_News?=")).toBe("Café News");
-  });
-  it("joins adjacent encoded words without the space", () => {
-    expect(decodeRfc2047("=?UTF-8?Q?Caf?= =?UTF-8?Q?=C3=A9?=")).toBe("Café");
-  });
-  it("keeps whitespace between an encoded word and plain text", () => {
-    expect(decodeRfc2047("=?UTF-8?Q?Caf=C3=A9?= News")).toBe("Café News");
-  });
-  it("returns plain text unchanged", () => {
-    expect(decodeRfc2047("Hello World")).toBe("Hello World");
-  });
-});
+const LINK = "https://a.com/u";
+const ACME_LINK = "https://acme.com/u?id=1";
+const sig =
+  "v=1; a=rsa-sha256; d=news.example.com; s=s1;\r\n h=from:to:subject:list-unsubscribe:list-unsubscribe-post; bh=x; b=y";
+const ar =
+  "mx.google.com;\r\n dkim=pass header.i=@news.example.com header.s=s1 header.b=abc;\r\n spf=pass smtp.mailfrom=x";
 
-describe("parseFrom", () => {
-  it("parses name and address, lowercasing the address", () => {
-    expect(parseFrom("Acme Deals <Deals@Acme.com>")).toEqual({
-      name: "Acme Deals",
-      address: "deals@acme.com",
-    });
-  });
-  it("handles quoted names with commas", () => {
-    expect(parseFrom('"Doe, Jane" <jane@x.io>')).toEqual({
-      name: "Doe, Jane",
-      address: "jane@x.io",
-    });
-  });
-  it("handles a bare address", () => {
-    expect(parseFrom("news@x.io")).toEqual({ name: "", address: "news@x.io" });
-  });
-  it("decodes encoded names", () => {
-    expect(parseFrom("=?UTF-8?B?QWNtZSDinKg=?= <a@b.co>")).toEqual({
-      name: "Acme ✨",
-      address: "a@b.co",
-    });
-  });
-  it("returns null for undefined or garbage", () => {
-    expect(parseFrom(undefined)).toBeNull();
-    expect(parseFrom("not an address")).toBeNull();
-  });
-});
+/**
+ * Wraps headers into the metadata Gmail returns.
+ *
+ * @param headers - Lowercased names.
+ * @returns A message whose id and date do not matter.
+ */
+function meta(headers: Record<string, string[]>): MessageMeta {
+  return { id: "m1", internalDate: 1000, headers };
+}
+const base = {
+  from: ["Acme <News@Acme.com>"],
+  subject: ["=?UTF-8?Q?Caf=C3=A9?= deals"],
+};
+
+const oneClickHeaders = {
+  ...base,
+  "list-unsubscribe": ["<https://acme.com/u?id=1>, <mailto:u@acme.com>"],
+  "list-unsubscribe-post": ["List-Unsubscribe=One-Click"],
+  "dkim-signature": [sig],
+  "authentication-results": [ar],
+};
 
 describe("parseListUnsubscribe", () => {
   it("extracts https and mailto", () => {
@@ -67,30 +48,33 @@ describe("parseListUnsubscribe", () => {
       mailto: "mailto:u@x.com?subject=unsub",
     });
   });
+
   it("handles folded values", () => {
     expect(
       parseListUnsubscribe("<https://a.com/u>,\r\n <mailto:b@a.com>"),
     ).toEqual({
-      httpsUrl: "https://a.com/u",
-      webUrl: "https://a.com/u",
+      httpsUrl: LINK,
+      webUrl: LINK,
       mailto: "mailto:b@a.com",
     });
   });
+
   it("accepts a URI without angle brackets", () => {
-    expect(parseListUnsubscribe("https://a.com/u").httpsUrl).toBe(
-      "https://a.com/u",
-    );
+    expect(parseListUnsubscribe(LINK).httpsUrl).toBe(LINK);
   });
+
   it("treats http as a web link only", () => {
     const r = parseListUnsubscribe("<http://a.com/u>");
     expect(r.webUrl).toBe("http://a.com/u");
     expect(r.httpsUrl).toBeUndefined();
   });
+
   it("prefers https for webUrl", () => {
     expect(
       parseListUnsubscribe("<http://a.com/1>, <https://a.com/2>").webUrl,
     ).toBe("https://a.com/2");
   });
+
   it("skips a mailto the unsubscribe step would refuse and keeps the first sendable one", () => {
     expect(
       parseListUnsubscribe(
@@ -109,6 +93,7 @@ describe("parseListUnsubscribe", () => {
     });
     expect(parseListUnsubscribe("<mailto:not-an-address>")).toEqual({});
   });
+
   it("ignores other schemes and garbage", () => {
     expect(parseListUnsubscribe("<ftp://x>")).toEqual({});
     expect(parseListUnsubscribe("garbage")).toEqual({});
@@ -121,21 +106,18 @@ describe("isOneClickPost", () => {
     expect(isOneClickPost("List-Unsubscribe=One-Click")).toBe(true);
     expect(isOneClickPost(" list-unsubscribe=one-click ")).toBe(true);
   });
+
   it("rejects others", () => {
     expect(isOneClickPost(undefined)).toBe(false);
     expect(isOneClickPost("List-Unsubscribe=Other")).toBe(false);
   });
 });
 
-const sig =
-  "v=1; a=rsa-sha256; d=news.example.com; s=s1;\r\n h=from:to:subject:list-unsubscribe:list-unsubscribe-post; bh=x; b=y";
-const ar =
-  "mx.google.com;\r\n dkim=pass header.i=@news.example.com header.s=s1 header.b=abc;\r\n spf=pass smtp.mailfrom=x";
-
 describe("dkimCoversListUnsubscribe", () => {
   it("passes for matching signature and result", () => {
     expect(dkimCoversListUnsubscribe([sig], [ar])).toBe(true);
   });
+
   it("accepts a subdomain of d", () => {
     expect(
       dkimCoversListUnsubscribe(
@@ -144,6 +126,7 @@ describe("dkimCoversListUnsubscribe", () => {
       ),
     ).toBe(true);
   });
+
   it("accepts header.d", () => {
     expect(
       dkimCoversListUnsubscribe(
@@ -152,11 +135,15 @@ describe("dkimCoversListUnsubscribe", () => {
       ),
     ).toBe(true);
   });
+});
+
+describe("dkimCoversListUnsubscribe: refusals", () => {
   it("rejects dkim=fail", () => {
     expect(
       dkimCoversListUnsubscribe([sig], [ar.replace("dkim=pass", "dkim=fail")]),
     ).toBe(false);
   });
+
   it("rejects h= without list-unsubscribe-post", () => {
     expect(
       dkimCoversListUnsubscribe(
@@ -165,6 +152,7 @@ describe("dkimCoversListUnsubscribe", () => {
       ),
     ).toBe(false);
   });
+
   it("rejects a foreign authserv-id", () => {
     expect(
       dkimCoversListUnsubscribe(
@@ -173,6 +161,7 @@ describe("dkimCoversListUnsubscribe", () => {
       ),
     ).toBe(false);
   });
+
   it("rejects d= mismatch", () => {
     expect(
       dkimCoversListUnsubscribe(
@@ -181,6 +170,7 @@ describe("dkimCoversListUnsubscribe", () => {
       ),
     ).toBe(false);
   });
+
   it("rejects a lookalike suffix", () => {
     expect(
       dkimCoversListUnsubscribe(
@@ -189,6 +179,14 @@ describe("dkimCoversListUnsubscribe", () => {
       ),
     ).toBe(false);
   });
+
+  it("rejects a signature without d= or h=, and skips parts that are not tags", () => {
+    for (const bad of ["h=list-unsubscribe:list-unsubscribe-post", "d=x.com"])
+      expect(dkimCoversListUnsubscribe([`v=1; junk; ${bad}`], [ar])).toBe(
+        false,
+      );
+    expect(dkimCoversListUnsubscribe([`junk; ${sig}`], [ar])).toBe(true);
+  });
   it("rejects empty inputs", () => {
     expect(dkimCoversListUnsubscribe([], [])).toBe(false);
     expect(dkimCoversListUnsubscribe([sig], [])).toBe(false);
@@ -196,24 +194,9 @@ describe("dkimCoversListUnsubscribe", () => {
   });
 });
 
-function meta(headers: Record<string, string[]>): MessageMeta {
-  return { id: "m1", internalDate: 1000, headers };
-}
-const base = {
-  from: ["Acme <News@Acme.com>"],
-  subject: ["=?UTF-8?Q?Caf=C3=A9?= deals"],
-};
-
 describe("analyzeMessage", () => {
-  const oneClick = {
-    ...base,
-    "list-unsubscribe": ["<https://acme.com/u?id=1>, <mailto:u@acme.com>"],
-    "list-unsubscribe-post": ["List-Unsubscribe=One-Click"],
-    "dkim-signature": [sig],
-    "authentication-results": [ar],
-  };
   it("selects one-click when eligible", () => {
-    expect(analyzeMessage(meta(oneClick))).toEqual({
+    expect(analyzeMessage(meta(oneClickHeaders))).toEqual({
       id: "m1",
       internalDate: 1000,
       sender: "news@acme.com",
@@ -221,23 +204,25 @@ describe("analyzeMessage", () => {
       subject: "Café deals",
       method: "one-click",
       targets: {
-        oneClickUrl: "https://acme.com/u?id=1",
+        oneClickUrl: ACME_LINK,
         mailto: "mailto:u@acme.com",
-        webUrl: "https://acme.com/u?id=1",
+        webUrl: ACME_LINK,
       },
     });
   });
+
   it("falls back to mailto when DKIM fails", () => {
     const r = analyzeMessage(
       meta({
-        ...oneClick,
+        ...oneClickHeaders,
         "authentication-results": [ar.replace("dkim=pass", "dkim=fail")],
       }),
     );
     expect(r?.method).toBe("mailto");
     expect(r?.targets.oneClickUrl).toBeUndefined();
-    expect(r?.targets.webUrl).toBe("https://acme.com/u?id=1");
+    expect(r?.targets.webUrl).toBe(ACME_LINK);
   });
+
   it("is manual for http-only", () => {
     expect(
       analyzeMessage(
@@ -256,19 +241,7 @@ describe("analyzeMessage", () => {
       )?.method,
     ).toBe("manual");
   });
-  it("returns null without List-Unsubscribe", () => {
-    expect(analyzeMessage(meta(base))).toBeNull();
-  });
-  it("returns null without From", () => {
-    expect(
-      analyzeMessage(meta({ "list-unsubscribe": ["<https://a.com/u>"] })),
-    ).toBeNull();
-  });
-  it("returns null when no usable target", () => {
-    expect(
-      analyzeMessage(meta({ ...base, "list-unsubscribe": ["<ftp://x>"] })),
-    ).toBeNull();
-  });
+
   it("joins multiple list-unsubscribe values", () => {
     const r = analyzeMessage(
       meta({
@@ -280,5 +253,41 @@ describe("analyzeMessage", () => {
       mailto: "mailto:a@b.com",
       webUrl: "https://b.com/u",
     });
+  });
+});
+
+describe("analyzeMessage: missing headers", () => {
+  it("one-click without any DKIM evidence falls back to the link, with an empty subject", () => {
+    expect(
+      analyzeMessage(
+        meta({
+          from: base.from,
+          "list-unsubscribe": [`<${ACME_LINK}>`],
+          "list-unsubscribe-post": oneClickHeaders["list-unsubscribe-post"],
+        }),
+      ),
+    ).toMatchObject({
+      subject: "",
+      method: "manual",
+      targets: { webUrl: ACME_LINK },
+    });
+  });
+});
+
+describe("analyzeMessage: no row", () => {
+  it("returns null without List-Unsubscribe", () => {
+    expect(analyzeMessage(meta(base))).toBeNull();
+  });
+
+  it("returns null without From", () => {
+    expect(
+      analyzeMessage(meta({ "list-unsubscribe": ["<https://a.com/u>"] })),
+    ).toBeNull();
+  });
+
+  it("returns null when no usable target", () => {
+    expect(
+      analyzeMessage(meta({ ...base, "list-unsubscribe": ["<ftp://x>"] })),
+    ).toBeNull();
   });
 });

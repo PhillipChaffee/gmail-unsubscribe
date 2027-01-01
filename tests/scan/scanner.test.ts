@@ -27,7 +27,19 @@ beforeEach(async () => {
 const gmailWith = (...specs: FakeMessageSpec[]) =>
   new FakeGmailClient({ now, messages: specs.map((s) => fakeMessage(s, NOW)) });
 
-/** Makes listMessageIds return oldest first (the real API and the fake return newest first). */
+const LIST_SENDER = "A <a@list.com>";
+const TWO_OLD = "two-old@x.com";
+const TWO_NEW = "two-new@x.com";
+const THREE = "three@x.com";
+const STILL_SENDING = "still-sending";
+/** When the deriveStatus tests record their attempt. */
+const T = NOW - 10 * DAY;
+
+/**
+ * Makes listMessageIds return oldest first (the real API and the fake return newest first).
+ *
+ * @param gmail - Changed in place.
+ */
 const listOldestFirst = (gmail: FakeGmailClient) => {
   const newestFirst = gmail.listMessageIds.bind(gmail);
   gmail.listMessageIds = async (query) => (await newestFirst(query)).reverse();
@@ -39,7 +51,7 @@ const entry = (outcome: HistoryEntry["outcome"], at: number): HistoryEntry => ({
   detail: `${outcome} detail`,
 });
 
-describe("scanMailbox", () => {
+describe("scanMailbox: grouping", () => {
   it("groups messages by lowercased sender address (Deals@Acme.com and deals@acme.com → one row, count 2)", async () => {
     const gmail = gmailWith(
       { id: "1", from: "Acme Deals <Deals@Acme.com>", daysAgo: 1 },
@@ -97,21 +109,23 @@ describe("scanMailbox", () => {
       expect.objectContaining(expected),
     ]);
   });
+});
 
+describe("scanMailbox: unusable and unreadable messages", () => {
   it("messages without a usable List-Unsubscribe are not counted and a sender with none is absent", async () => {
     const gmail = gmailWith(
-      { id: "a1", from: "A <a@list.com>", subject: "usable 1", daysAgo: 2 },
-      { id: "a2", from: "A <a@list.com>", subject: "usable 2", daysAgo: 3 },
+      { id: "a1", from: LIST_SENDER, subject: "usable 1", daysAgo: 2 },
+      { id: "a2", from: LIST_SENDER, subject: "usable 2", daysAgo: 3 },
       {
         id: "a3",
-        from: "A <a@list.com>",
+        from: LIST_SENDER,
         subject: "no header",
         daysAgo: 1,
         listUnsubscribe: "",
       },
       {
         id: "a4",
-        from: "A <a@list.com>",
+        from: LIST_SENDER,
         subject: "ftp only",
         daysAgo: 1,
         listUnsubscribe: "<ftp://list.com/u>",
@@ -151,12 +165,14 @@ describe("scanMailbox", () => {
     );
     expect(result.subscriptions).toHaveLength(2);
   });
+});
 
+describe("scanMailbox: progress and order", () => {
   it("onProgress reports (done,total) ending at (total,total)", async () => {
     const gmail = gmailWith(
       ...Array.from({ length: 10 }, (_, i): FakeMessageSpec => ({
-        id: `m${i}`,
-        from: `s${i % 3}@x.com`,
+        id: `m${String(i)}`,
+        from: `s${String(i % 3)}@x.com`,
         daysAgo: 1 + i,
       })),
     );
@@ -167,12 +183,38 @@ describe("scanMailbox", () => {
       history,
       now,
       concurrency: 3,
-      onProgress: (done, total) => calls.push([done, total]),
+      onProgress: (done, total) => {
+        calls.push([done, total]);
+      },
     });
     expect(calls).toEqual(Array.from({ length: 10 }, (_, i) => [i + 1, 10]));
     expect(calls.at(-1)).toEqual([10, 10]);
   });
 
+  it("sorts subscriptions by count desc, then lastReceived desc", async () => {
+    const gmail = gmailWith(
+      { id: "o1", from: "one@x.com", daysAgo: 1 },
+      { id: "t1", from: TWO_OLD, daysAgo: 4 },
+      { id: "t2", from: TWO_OLD, daysAgo: 5 },
+      { id: "n1", from: TWO_NEW, daysAgo: 2 },
+      { id: "n2", from: TWO_NEW, daysAgo: 3 },
+      { id: "h1", from: THREE, daysAgo: 7 },
+      { id: "h2", from: THREE, daysAgo: 8 },
+      { id: "h3", from: THREE, daysAgo: 9 },
+    );
+    const order = async () =>
+      (await scanMailbox({ gmail, history, now })).subscriptions.map(
+        (s) => s.sender,
+      );
+    const expected = [THREE, TWO_NEW, TWO_OLD, "one@x.com"];
+    expect(await order()).toEqual(expected);
+    // Oldest-first listing groups two-old before two-new, so only the lastReceived tiebreak orders them.
+    listOldestFirst(gmail);
+    expect(await order()).toEqual(expected);
+  });
+});
+
+describe("scanMailbox: expired sign-in", () => {
   it("AuthExpiredError from getMessageMetadata rejects scanMailbox", async () => {
     const gmail = gmailWith(
       { id: "1", from: "a@x.com", daysAgo: 1 },
@@ -214,34 +256,9 @@ describe("scanMailbox", () => {
     ).rejects.toBeInstanceOf(AuthExpiredError);
     expect(fetch).toHaveBeenCalledTimes(1);
   });
+});
 
-  it("sorts subscriptions by count desc, then lastReceived desc", async () => {
-    const gmail = gmailWith(
-      { id: "o1", from: "one@x.com", daysAgo: 1 },
-      { id: "t1", from: "two-old@x.com", daysAgo: 4 },
-      { id: "t2", from: "two-old@x.com", daysAgo: 5 },
-      { id: "n1", from: "two-new@x.com", daysAgo: 2 },
-      { id: "n2", from: "two-new@x.com", daysAgo: 3 },
-      { id: "h1", from: "three@x.com", daysAgo: 7 },
-      { id: "h2", from: "three@x.com", daysAgo: 8 },
-      { id: "h3", from: "three@x.com", daysAgo: 9 },
-    );
-    const order = async () =>
-      (await scanMailbox({ gmail, history, now })).subscriptions.map(
-        (s) => s.sender,
-      );
-    const expected = [
-      "three@x.com",
-      "two-new@x.com",
-      "two-old@x.com",
-      "one@x.com",
-    ];
-    expect(await order()).toEqual(expected);
-    // Oldest-first listing groups two-old before two-new, so only the lastReceived tiebreak orders them.
-    listOldestFirst(gmail);
-    expect(await order()).toEqual(expected);
-  });
-
+describe("scanMailbox: history", () => {
   it("status and lastAttempt are filled from history", async () => {
     const gmail = gmailWith(
       { id: "1", from: "fresh@x.com", daysAgo: 1 },
@@ -262,14 +279,14 @@ describe("scanMailbox", () => {
         s,
       ]),
     );
-    expect(bySender["fresh@x.com"]!.status).toBe("active");
-    expect(bySender["fresh@x.com"]!.lastAttempt).toBeUndefined();
+    expect(bySender["fresh@x.com"]?.status).toBe("active");
+    expect(bySender["fresh@x.com"]?.lastAttempt).toBeUndefined();
     expect(bySender["failed@x.com"]).toMatchObject({
       status: "failed",
       lastAttempt: failed,
     });
     expect(bySender["persistent@x.com"]).toMatchObject({
-      status: "still-sending",
+      status: STILL_SENDING,
       lastAttempt: unsubscribed,
     });
     expect(bySender["pending@x.com"]).toMatchObject({
@@ -280,8 +297,6 @@ describe("scanMailbox", () => {
 });
 
 describe("deriveStatus", () => {
-  const T = NOW - 10 * DAY;
-
   it("no entry → active", () => {
     expect(deriveStatus(NOW, undefined)).toBe("active");
   });
@@ -303,7 +318,7 @@ describe("deriveStatus", () => {
   it("unsubscribed at T with lastReceived T+48h+1ms → still-sending", () => {
     expect(
       deriveStatus(T + STILL_SENDING_GRACE_MS + 1, entry("unsubscribed", T)),
-    ).toBe("still-sending");
+    ).toBe(STILL_SENDING);
   });
 
   it("manual-done behaves like unsubscribed", () => {
@@ -312,6 +327,6 @@ describe("deriveStatus", () => {
     ).toBe("unsubscribed");
     expect(
       deriveStatus(T + STILL_SENDING_GRACE_MS + 1, entry("manual-done", T)),
-    ).toBe("still-sending");
+    ).toBe(STILL_SENDING);
   });
 });

@@ -23,7 +23,7 @@ export class HistoryStore {
       version: 1,
       senders: {},
     } satisfies HistoryFile);
-    const senders = isRecord(file) ? (file.senders ?? {}) : undefined;
+    const senders = isRecord(file) ? (file["senders"] ?? {}) : undefined;
     if (!isRecord(senders)) {
       // Valid JSON of the wrong shape (e.g. `null`): start empty, as for a corrupt file, instead of crashing.
       console.warn(
