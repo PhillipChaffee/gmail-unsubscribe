@@ -122,6 +122,8 @@ as an IP or reached through DNS (every resolved address is checked).
   anywhere is missed.
 - Only the last 30 days are scanned.
 - Manual links need a human to finish them.
+- Gmail allows each user 6,000 quota units per minute, which is about 300 emails read. When a scan or
+  a cleanup reaches that limit, the app pauses and then continues, so large jobs can take minutes.
 
 ## Troubleshooting
 

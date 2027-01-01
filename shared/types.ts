@@ -53,6 +53,8 @@ export interface Job {
   /** The job's sender list (empty for scans); lets the UI mark rows "Unsubscribing…" after a reload. */
   senders: string[];
   error?: JobError;
+  /** Set while the job waits for a Gmail limit: how much longer, in ms. */
+  waitMs?: number;
   startedAt: number;
   finishedAt?: number;
 }

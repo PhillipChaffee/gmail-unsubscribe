@@ -41,9 +41,13 @@ export class Sessions {
     return this.live;
   }
 
-  /** Forgets the scan, the cached email and the jobs; a still-running job stops (jobDeps). */
+  /**
+   * Forgets the scan, the cached email and the jobs; a still-running job stops (jobDeps). Gmail calls that
+   * wait for a retry are dropped, as they would run later with the next account's credentials.
+   */
   end(): void {
     this.live = {};
+    this.deps.gmail.cancelPending?.(new SessionEndedError());
     this.deps.jobs.clear();
   }
 

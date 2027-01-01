@@ -7,6 +7,8 @@ export interface HeaderProps {
   busy: boolean;
   /** Progress of the running scan, if one is running. */
   scanProgress: Job["progress"] | null;
+  /** How much longer the running job waits for a Gmail limit, in ms; 0 when it doesn't. */
+  waitMs: number;
   /** Emails the last scan couldn't read (§10). */
   skipped: number;
   /** A followed job vanished (404): the server restarted (§10). */
@@ -15,14 +17,18 @@ export interface HeaderProps {
   onSignOut: () => void;
 }
 
+/** Shorter waits come and go between polls while the job keeps moving, so a notice would only flicker. */
+const MIN_SHOWN_WAIT_MS = 1_500;
+const SECOND_MS = 1_000;
+
 /**
  * The signed-in header (§3.2) and the scan notices under it.
  * @param props - The account, the scan's state and the two actions.
  * @returns Only the notices that apply.
  */
 export function Header(props: HeaderProps) {
-  const { email, busy, scanProgress, skipped, restarted, onRescan, onSignOut } =
-    props;
+  const { email, busy, scanProgress, waitMs, skipped, restarted } = props;
+  const { onRescan, onSignOut } = props;
   return (
     <header className="header">
       <div className="header-bar">
@@ -51,6 +57,12 @@ export function Header(props: HeaderProps) {
         </div>
       </div>
       {scanProgress && <ScanProgress progress={scanProgress} />}
+      {waitMs >= MIN_SHOWN_WAIT_MS && (
+        <p className="notice" data-testid="gmail-wait-notice">
+          Waiting for Gmail's per-minute limit. Continues in about{" "}
+          {Math.ceil(waitMs / SECOND_MS)} s.
+        </p>
+      )}
       {skipped > 0 && (
         <p className="notice notice-warn" data-testid="skipped-notice">
           {skipped} emails couldn't be read

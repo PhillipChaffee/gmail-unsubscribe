@@ -176,3 +176,18 @@ describe("an unsubscribe still running at logout", () => {
     expect(await t.status()).toMatchObject({ signedIn: true, hasScan: false });
   });
 });
+
+describe("Gmail calls that wait for a retry at logout", () => {
+  it("are cancelled before the account's credentials change", async () => {
+    const t = await setupGoogle();
+    t.signIn();
+    const logout = t.stubLogout();
+    const cancelPending = vi.fn();
+    Object.assign(t.gmail, { cancelPending });
+    await t.post(LOGOUT);
+    expect(cancelPending).toHaveBeenCalledExactlyOnceWith(
+      expect.any(AuthExpiredError),
+    );
+    expect(cancelPending).toHaveBeenCalledBefore(logout);
+  });
+});

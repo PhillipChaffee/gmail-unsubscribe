@@ -8,6 +8,7 @@ const render = (props: Partial<HeaderProps>) =>
     createElement(Header, {
       busy: false,
       scanProgress: null,
+      waitMs: 0,
       skipped: 0,
       restarted: false,
       onRescan: () => {},
@@ -26,6 +27,20 @@ const textOf = (html: string, id: string) => {
   const match = new RegExp(`data-testid="${id}"[^>]*>([^<]*)<`).exec(html);
   return match?.[1]?.replaceAll("&#x27;", "'") ?? null;
 };
+
+describe("Header Gmail wait notice", () => {
+  it("says how long a real wait lasts", () => {
+    const text = render({ waitMs: 31_200 }).replaceAll("<!-- -->", "");
+    expect(textOf(text, "gmail-wait-notice")).toBe(
+      "Waiting for Gmail's per-minute limit. Continues in about 32 s.",
+    );
+  });
+
+  it("stays away when there is no wait, or only a moment's", () => {
+    for (const waitMs of [0, 900])
+      expect(textOf(render({ waitMs }), "gmail-wait-notice")).toBeNull();
+  });
+});
 
 describe("Header skipped notice", () => {
   it("is not shown when no email was skipped", () => {
