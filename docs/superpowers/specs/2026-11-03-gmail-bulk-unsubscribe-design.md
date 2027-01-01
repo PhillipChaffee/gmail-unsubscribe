@@ -23,19 +23,19 @@ account, that:
 
 ## 2. Decisions (from the requirements Q&A)
 
-| Topic | Decision |
-|---|---|
-| Stack | TypeScript. Node (Express 5) server + React 19 SPA built with Vite. One package, one process, one port. |
-| Account | Personal @gmail.com. OAuth client in an *External* consent screen in *Testing* status, user added as a test user. Refresh tokens expire after 7 days; the app handles that by asking the user to reconnect. |
-| Scan window | Fixed: last 30 days, all mail except Spam and Trash. |
-| Subscription | A sender address with at least one message in the window carrying a usable `List-Unsubscribe` header. |
-| Grouping | One row per lowercased `From` address. Unsubscribe data comes from that sender's most recent message that has a usable header. |
-| Method priority | One-click (RFC 8058) → `mailto:` → manual web link. |
-| Link-only senders | Shown with method **Manual**. After a run they get **Open** (new tab) and **Mark done** buttons. The app never fetches a manual link itself. |
-| Cleanup | The confirm dialog offers **Leave / Archive / Move to Trash** (default Leave). It applies to *all* mail from each sender, not just the 30-day window. |
-| Persistence | Only the OAuth token and an unsubscribe history (JSON files in git-ignored `.data/`). Unsubscribed senders are hidden by default. A sender who keeps emailing more than 48h after unsubscribing reappears as **Still sending**. |
-| Table | Columns and controls listed in §3.3. |
-| Process layout | A single Express server. In development it serves the SPA through Vite middleware mode; with `npm start` it serves the built SPA. |
+| Topic             | Decision                                                                                                                                                                                                                        |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Stack             | TypeScript. Node (Express 5) server + React 19 SPA built with Vite. One package, one process, one port.                                                                                                                         |
+| Account           | Personal @gmail.com. OAuth client in an _External_ consent screen in _Testing_ status, user added as a test user. Refresh tokens expire after 7 days; the app handles that by asking the user to reconnect.                     |
+| Scan window       | Fixed: last 30 days, all mail except Spam and Trash.                                                                                                                                                                            |
+| Subscription      | A sender address with at least one message in the window carrying a usable `List-Unsubscribe` header.                                                                                                                           |
+| Grouping          | One row per lowercased `From` address. Unsubscribe data comes from that sender's most recent message that has a usable header.                                                                                                  |
+| Method priority   | One-click (RFC 8058) → `mailto:` → manual web link.                                                                                                                                                                             |
+| Link-only senders | Shown with method **Manual**. After a run they get **Open** (new tab) and **Mark done** buttons. The app never fetches a manual link itself.                                                                                    |
+| Cleanup           | The confirm dialog offers **Leave / Archive / Move to Trash** (default Leave). It applies to _all_ mail from each sender, not just the 30-day window.                                                                           |
+| Persistence       | Only the OAuth token and an unsubscribe history (JSON files in git-ignored `.data/`). Unsubscribed senders are hidden by default. A sender who keeps emailing more than 48h after unsubscribing reappears as **Still sending**. |
+| Table             | Columns and controls listed in §3.3.                                                                                                                                                                                            |
+| Process layout    | A single Express server. In development it serves the SPA through Vite middleware mode; with `npm start` it serves the built SPA.                                                                                               |
 
 ## 3. User-facing behaviour
 
@@ -60,15 +60,15 @@ While it runs, a progress line reads `Scanning… 412 / 980 emails`.
 
 Columns:
 
-| Column | Content |
-|---|---|
-| ☐ | Row selection |
-| Sender | Display name (bold) + address |
-| Emails (30d) | Count of matching messages from this sender in the window |
-| Last received | Date of the newest message (relative within a week, otherwise `MMM d`) |
-| Latest subject | Subject of the newest message, truncated with a full-text tooltip |
-| Method | Badge: `One-click`, `Email`, `Manual` |
-| Status | blank · `Unsubscribing…` · `✅ Unsubscribed` · `❌ Failed: <reason>` · `↗ Manual` (+ Open, Mark done) · `⚠ Still sending` |
+| Column         | Content                                                                                                                   |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| ☐              | Row selection                                                                                                             |
+| Sender         | Display name (bold) + address                                                                                             |
+| Emails (30d)   | Count of matching messages from this sender in the window                                                                 |
+| Last received  | Date of the newest message (relative within a week, otherwise `MMM d`)                                                    |
+| Latest subject | Subject of the newest message, truncated with a full-text tooltip                                                         |
+| Method         | Badge: `One-click`, `Email`, `Manual`                                                                                     |
+| Status         | blank · `Unsubscribing…` · `✅ Unsubscribed` · `❌ Failed: <reason>` · `↗ Manual` (+ Open, Mark done) · `⚠ Still sending` |
 
 Controls:
 
@@ -76,7 +76,7 @@ Controls:
 - A search box filters by name, address or subject (case-insensitive substring).
 - The header checkbox selects or deselects **all rows that pass the current filter**.
 - **Show unsubscribed** toggle (off by default). It hides rows whose status is `unsubscribed`
-  *as of the scan*. Rows unsubscribed during the current session stay visible with their ✅ until
+  _as of the scan_. Rows unsubscribed during the current session stay visible with their ✅ until
   the next scan, so nothing disappears unexpectedly.
 - **Unsubscribe from N selected** (disabled when N = 0 or a job is running) opens the confirm dialog.
 - Rows can't be selected while their sender is part of a running job.
@@ -154,15 +154,19 @@ Key boundaries:
 ```ts
 interface GmailClient {
   getProfileEmail(): Promise<string>;
-  listMessageIds(query: string, opts?: { onPage?: (count: number) => void }): Promise<string[]>; // paginates, maxResults=500
-  getMessageMetadata(id: string): Promise<MessageMeta>;   // format=metadata, selected headers
-  sendRaw(rawRfc822: string): Promise<void>;               // base64url-encodes internally
-  archive(ids: string[]): Promise<void>;                   // batchModify removeLabelIds INBOX, chunks of 1000
-  trash(ids: string[]): Promise<void>;                     // messages.trash per id, concurrency-limited
+  listMessageIds(
+    query: string,
+    opts?: { onPage?: (count: number) => void },
+  ): Promise<string[]>; // paginates, maxResults=500
+  getMessageMetadata(id: string): Promise<MessageMeta>; // format=metadata, selected headers
+  sendRaw(rawRfc822: string): Promise<void>; // base64url-encodes internally
+  archive(ids: string[]): Promise<void>; // batchModify removeLabelIds INBOX, chunks of 1000
+  trash(ids: string[]): Promise<void>; // messages.trash per id, concurrency-limited
 }
 interface MessageMeta {
-  id: string; internalDate: number;                        // ms epoch (from internalDate, not the Date header)
-  headers: Record<string, string[]>;                       // lowercased name → all values, in order
+  id: string;
+  internalDate: number; // ms epoch (from internalDate, not the Date header)
+  headers: Record<string, string[]>; // lowercased name → all values, in order
 }
 ```
 
@@ -173,17 +177,17 @@ Metadata headers requested: `From`, `Subject`, `List-Unsubscribe`, `List-Unsubsc
 
 All JSON. Mutating routes require `Content-Type: application/json` (see §9).
 
-| Method & path | Body | Response |
-|---|---|---|
-| `GET /api/status` | – | `{ configured, signedIn, email?, authError?, activeJobId?, hasScan }` |
-| `GET /api/auth/login` | – | 302 to the Google consent screen (state stored server-side, single use, 10-min TTL) |
-| `GET /api/auth/callback?code&state` | – | Exchanges the code, saves tokens, 302 to `/`. Bad or missing state → 400 page. |
-| `POST /api/auth/logout` | `{}` | Revokes the token (best effort), deletes `tokens.json`, clears the scan. `{ ok: true }` |
-| `POST /api/scan` | `{}` | `{ jobId }` (202) or 409 `{ activeJobId }` |
-| `GET /api/scan/latest` | – | `{ scannedAt, subscriptions: Subscription[], skipped: number }` or 404 |
-| `POST /api/unsubscribe` | `{ senders: string[], cleanup: "leave"\|"archive"\|"trash" }` | `{ jobId }` (202), 400 for unknown senders or an empty list, 409 if busy |
-| `POST /api/manual-done` | `{ sender: string }` | `{ ok: true }`. Records `manual-done` in history. |
-| `GET /api/jobs/:id` | – | `Job` (see §6), 404 if unknown |
+| Method & path                       | Body                                                          | Response                                                                                |
+| ----------------------------------- | ------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| `GET /api/status`                   | –                                                             | `{ configured, signedIn, email?, authError?, activeJobId?, hasScan }`                   |
+| `GET /api/auth/login`               | –                                                             | 302 to the Google consent screen (state stored server-side, single use, 10-min TTL)     |
+| `GET /api/auth/callback?code&state` | –                                                             | Exchanges the code, saves tokens, 302 to `/`. Bad or missing state → 400 page.          |
+| `POST /api/auth/logout`             | `{}`                                                          | Revokes the token (best effort), deletes `tokens.json`, clears the scan. `{ ok: true }` |
+| `POST /api/scan`                    | `{}`                                                          | `{ jobId }` (202) or 409 `{ activeJobId }`                                              |
+| `GET /api/scan/latest`              | –                                                             | `{ scannedAt, subscriptions: Subscription[], skipped: number }` or 404                  |
+| `POST /api/unsubscribe`             | `{ senders: string[], cleanup: "leave"\|"archive"\|"trash" }` | `{ jobId }` (202), 400 for unknown senders or an empty list, 409 if busy                |
+| `POST /api/manual-done`             | `{ sender: string }`                                          | `{ ok: true }`. Records `manual-done` in history.                                       |
+| `GET /api/jobs/:id`                 | –                                                             | `Job` (see §6), 404 if unknown                                                          |
 
 ## 6. Data model
 
@@ -191,17 +195,21 @@ All JSON. Mutating routes require `Content-Type: application/json` (see §9).
 type Method = "one-click" | "mailto" | "manual";
 type Status = "active" | "unsubscribed" | "still-sending" | "manual" | "failed";
 
-interface UnsubTargets { oneClickUrl?: string; mailto?: string; webUrl?: string }
+interface UnsubTargets {
+  oneClickUrl?: string;
+  mailto?: string;
+  webUrl?: string;
+}
 
 interface Subscription {
-  sender: string;            // lowercased address, the row key
-  name: string;              // display name from newest message ('' if none)
-  count: number;             // messages in window
-  lastReceived: number;      // ms epoch
+  sender: string; // lowercased address, the row key
+  name: string; // display name from newest message ('' if none)
+  count: number; // messages in window
+  lastReceived: number; // ms epoch
   latestSubject: string;
-  method: Method;            // best available method (after the DKIM gate)
-  targets: UnsubTargets;     // fallbacks available
-  status: Status;            // derived from history (§7.3)
+  method: Method; // best available method (after the DKIM gate)
+  targets: UnsubTargets; // fallbacks available
+  status: Status; // derived from history (§7.3)
   lastAttempt?: HistoryEntry;
 }
 
@@ -210,19 +218,24 @@ type CleanupMode = "leave" | "archive" | "trash";
 interface SenderResult {
   sender: string;
   outcome: "unsubscribed" | "manual" | "failed";
-  methodUsed?: Method;       // the method that produced the outcome
-  detail: string;            // e.g. "HTTP 200", "sent email to unsub@x.com", "HTTP 500; no fallback"
-  manualUrl?: string;        // present when outcome = manual
+  methodUsed?: Method; // the method that produced the outcome
+  detail: string; // e.g. "HTTP 200", "sent email to unsub@x.com", "HTTP 500; no fallback"
+  manualUrl?: string; // present when outcome = manual
   cleanup?: { mode: CleanupMode; ok: boolean; count?: number; error?: string };
 }
 
 interface Job {
-  id: string; kind: "scan" | "unsubscribe";
+  id: string;
+  kind: "scan" | "unsubscribe";
   state: "running" | "done" | "error";
   progress: { done: number; total: number };
-  results: SenderResult[];   // unsubscribe jobs: appended as each sender completes
-  error?: { code: "AUTH_EXPIRED" | "GMAIL_ERROR" | "INTERNAL"; message: string };
-  startedAt: number; finishedAt?: number;
+  results: SenderResult[]; // unsubscribe jobs: appended as each sender completes
+  error?: {
+    code: "AUTH_EXPIRED" | "GMAIL_ERROR" | "INTERNAL";
+    message: string;
+  };
+  startedAt: number;
+  finishedAt?: number;
 }
 ```
 
@@ -236,7 +249,10 @@ interface Job {
 ```ts
 interface HistoryEntry {
   outcome: "unsubscribed" | "manual-pending" | "manual-done" | "failed";
-  method?: Method; at: number; detail: string; manualUrl?: string;
+  method?: Method;
+  at: number;
+  detail: string;
+  manualUrl?: string;
 }
 ```
 
@@ -326,7 +342,7 @@ The senders in one job are processed with concurrency 4. For each sender:
      number actually modified.
 4. Update that sender's row in the server's in-memory scan (`status`, `lastAttempt`), append the
    `SenderResult` to the job, and increment progress. The client decides which rows to hide
-   based on statuses *as loaded with the scan*, so rows changed during the session stay visible
+   based on statuses _as loaded with the scan_, so rows changed during the session stay visible
    until the next scan or page reload.
 
 `POST /api/manual-done` writes `manual-done` to history and updates the in-memory scan row to
@@ -398,8 +414,8 @@ The senders in one job are processed with concurrency 4. For each sender:
 ## 12. Setup (README must cover)
 
 1. Node ≥ 22.12, then `npm install`.
-2. Google Cloud: create a project → enable the **Gmail API** → OAuth consent screen *External*,
-   status *Testing*, add yourself as a **test user** → create an OAuth client of type
+2. Google Cloud: create a project → enable the **Gmail API** → OAuth consent screen _External_,
+   status _Testing_, add yourself as a **test user** → create an OAuth client of type
    **Web application** with the authorized redirect URI `http://127.0.0.1:3000/api/auth/callback`.
 3. `cp .env.example .env` and fill in `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`.
 4. `npm run dev`, then open `http://127.0.0.1:3000`. Expect the "Google hasn't verified this app"
@@ -429,7 +445,7 @@ The senders in one job are processed with concurrency 4. For each sender:
    unsubscribe email sent from the account, and Manual senders end with Open and Mark done
    controls. A failed one-click falls back to mailto, then manual. Statuses update live, and a
    results summary appears at the end.
-8. **AC-8 Cleanup**: Archive removes `INBOX` from, and Trash moves to Trash, *all* messages from
+8. **AC-8 Cleanup**: Archive removes `INBOX` from, and Trash moves to Trash, _all_ messages from
    each successfully-handled (or manual) sender. Cleanup errors are shown without changing the
    unsubscribe outcome.
 9. **AC-9 Memory**: After a rescan, previously unsubscribed senders are hidden unless "Show

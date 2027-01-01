@@ -40,7 +40,10 @@ export function csrfGuard(port: number): RequestHandler {
     if (["GET", "HEAD", "OPTIONS"].includes(req.method)) return next();
     const type = req.headers["content-type"] ?? "";
     if (!/^application\/json\s*(;|$)/i.test(type)) {
-      res.status(415).type("text/plain").send("Content-Type must be application/json");
+      res
+        .status(415)
+        .type("text/plain")
+        .send("Content-Type must be application/json");
       return;
     }
     checkOrigin(req, res, next);

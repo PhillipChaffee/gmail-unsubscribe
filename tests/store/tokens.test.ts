@@ -23,7 +23,10 @@ describe("TokenStore", () => {
 
   it("overlapping saves keep refresh_token regardless of order", async () => {
     const s = new TokenStore(file);
-    await Promise.all([s.save({ access_token: "a", refresh_token: "r" }), s.save({ access_token: "b" })]);
+    await Promise.all([
+      s.save({ access_token: "a", refresh_token: "r" }),
+      s.save({ access_token: "b" }),
+    ]);
     expect(await s.load()).toEqual({ access_token: "b", refresh_token: "r" });
   });
 

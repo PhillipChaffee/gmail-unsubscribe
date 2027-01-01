@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import { formatReceived } from "../../web/format";
 
 /** Local wall-clock time, so the expectations hold in any time zone. */
-const at = (month: number, day: number, hour = 12, minute = 0) => new Date(2026, month - 1, day, hour, minute).getTime();
+const at = (month: number, day: number, hour = 12, minute = 0) =>
+  new Date(2026, month - 1, day, hour, minute).getTime();
 const NOW = at(11, 3); // Nov 3 2026, local noon
 
 describe("formatReceived", () => {

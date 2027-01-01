@@ -101,44 +101,124 @@ Tasks in Wave B must not edit `package.json`, `shared/types.ts` or `server/gmail
 ### Task 1: Scaffold, shared types, persistence
 
 **Files:**
+
 - Create: `package.json`, `tsconfig.json`, `vite.config.ts`, `vitest.config.ts`, `.env.example`, `.gitignore`
 - Create: `shared/types.ts`, `server/constants.ts`, `server/util/pool.ts`, `server/gmail/types.ts`
 - Create: `server/store/json.ts`, `server/store/history.ts`, `server/store/tokens.ts`
 - Test: `tests/store/json.test.ts`, `tests/store/history.test.ts`, `tests/store/tokens.test.ts`, `tests/util/pool.test.ts`
 
 **Interfaces:**
+
 - Produces: `shared/types.ts`, exactly the spec §6 types plus:
   ```ts
   export type Method = "one-click" | "mailto" | "manual";
-  export type Status = "active" | "unsubscribed" | "still-sending" | "manual" | "failed";
+  export type Status =
+    "active" | "unsubscribed" | "still-sending" | "manual" | "failed";
   export type CleanupMode = "leave" | "archive" | "trash";
-  export interface UnsubTargets { oneClickUrl?: string; mailto?: string; webUrl?: string }
+  export interface UnsubTargets {
+    oneClickUrl?: string;
+    mailto?: string;
+    webUrl?: string;
+  }
   //   oneClickUrl: set only when one-click eligible (§7.2). webUrl: first https URI, else first http URI.
-  export interface HistoryEntry { outcome: "unsubscribed" | "manual-pending" | "manual-done" | "failed"; method?: Method; at: number; detail: string; manualUrl?: string }
-  export interface Subscription { sender: string; name: string; count: number; lastReceived: number; latestSubject: string; method: Method; targets: UnsubTargets; status: Status; lastAttempt?: HistoryEntry }
-  export interface SenderResult { sender: string; outcome: "unsubscribed" | "manual" | "failed"; methodUsed?: Method; detail: string; manualUrl?: string; cleanup?: { mode: CleanupMode; ok: boolean; count?: number; error?: string } }
-  export interface JobError { code: "AUTH_EXPIRED" | "GMAIL_ERROR" | "INTERNAL"; message: string }
-  export interface Job { id: string; kind: "scan" | "unsubscribe"; state: "running" | "done" | "error"; progress: { done: number; total: number }; results: SenderResult[]; senders: string[]; error?: JobError; startedAt: number; finishedAt?: number }
+  export interface HistoryEntry {
+    outcome: "unsubscribed" | "manual-pending" | "manual-done" | "failed";
+    method?: Method;
+    at: number;
+    detail: string;
+    manualUrl?: string;
+  }
+  export interface Subscription {
+    sender: string;
+    name: string;
+    count: number;
+    lastReceived: number;
+    latestSubject: string;
+    method: Method;
+    targets: UnsubTargets;
+    status: Status;
+    lastAttempt?: HistoryEntry;
+  }
+  export interface SenderResult {
+    sender: string;
+    outcome: "unsubscribed" | "manual" | "failed";
+    methodUsed?: Method;
+    detail: string;
+    manualUrl?: string;
+    cleanup?: {
+      mode: CleanupMode;
+      ok: boolean;
+      count?: number;
+      error?: string;
+    };
+  }
+  export interface JobError {
+    code: "AUTH_EXPIRED" | "GMAIL_ERROR" | "INTERNAL";
+    message: string;
+  }
+  export interface Job {
+    id: string;
+    kind: "scan" | "unsubscribe";
+    state: "running" | "done" | "error";
+    progress: { done: number; total: number };
+    results: SenderResult[];
+    senders: string[];
+    error?: JobError;
+    startedAt: number;
+    finishedAt?: number;
+  }
   //   senders: the job's sender list (empty for scans); lets the UI mark rows "Unsubscribing…" after a reload.
-  export interface ScanResult { scannedAt: number; subscriptions: Subscription[]; skipped: number }
-  export interface StatusResponse { configured: boolean; signedIn: boolean; demo: boolean; email?: string; authError?: "expired"; activeJobId?: string; hasScan: boolean }
-  export interface UnsubscribeRequest { senders: string[]; cleanup: CleanupMode }
-  export interface JobStartResponse { jobId: string }
-  export interface BusyResponse { activeJobId: string }
+  export interface ScanResult {
+    scannedAt: number;
+    subscriptions: Subscription[];
+    skipped: number;
+  }
+  export interface StatusResponse {
+    configured: boolean;
+    signedIn: boolean;
+    demo: boolean;
+    email?: string;
+    authError?: "expired";
+    activeJobId?: string;
+    hasScan: boolean;
+  }
+  export interface UnsubscribeRequest {
+    senders: string[];
+    cleanup: CleanupMode;
+  }
+  export interface JobStartResponse {
+    jobId: string;
+  }
+  export interface BusyResponse {
+    activeJobId: string;
+  }
   ```
 - Produces: `server/gmail/types.ts`:
   ```ts
-  export interface MessageMeta { id: string; internalDate: number; headers: Record<string, string[]> } // header names lowercased
+  export interface MessageMeta {
+    id: string;
+    internalDate: number;
+    headers: Record<string, string[]>;
+  } // header names lowercased
   export interface GmailClient {
     getProfileEmail(): Promise<string>;
-    listMessageIds(query: string): Promise<string[]>;            // all pages
+    listMessageIds(query: string): Promise<string[]>; // all pages
     getMessageMetadata(id: string): Promise<MessageMeta>;
     sendRaw(rfc822: string): Promise<void>;
     archive(ids: string[]): Promise<void>;
     trash(ids: string[]): Promise<void>;
   }
-  export const METADATA_HEADERS = ["From", "Subject", "List-Unsubscribe", "List-Unsubscribe-Post", "Authentication-Results", "DKIM-Signature"] as const;
-  export class AuthExpiredError extends Error { readonly code = "AUTH_EXPIRED" }
+  export const METADATA_HEADERS = [
+    "From",
+    "Subject",
+    "List-Unsubscribe",
+    "List-Unsubscribe-Post",
+    "Authentication-Results",
+    "DKIM-Signature",
+  ] as const;
+  export class AuthExpiredError extends Error {
+    readonly code = "AUTH_EXPIRED";
+  }
   ```
 - Produces: `server/constants.ts`, exporting `SCAN_QUERY`, `STILL_SENDING_GRACE_MS`, `SCAN_CONCURRENCY`, `UNSUB_CONCURRENCY`, `ONE_CLICK_TIMEOUT_MS`, `USER_AGENT`, `RETRY` (`{ baseMs, factor, maxAttempts, capMs }`), `OAUTH_STATE_TTL_MS`, `MAX_FINISHED_JOBS`, `GMAIL_SCOPE`, with the values from Global Constraints.
 - Produces: `mapLimit<T, R>(items: readonly T[], limit: number, fn: (item: T, index: number) => Promise<R>): Promise<PromiseSettledResult<R>[]>`, which preserves input order.
@@ -194,19 +274,39 @@ Tasks in Wave B must not edit `package.json`, `shared/types.ts` or `server/gmail
 ### Task 2: Header parsing (`server/scan/headers.ts`)
 
 **Files:**
+
 - Create: `server/scan/headers.ts`
 - Test: `tests/scan/headers.test.ts`
 
 **Interfaces:**
+
 - Consumes: `MessageMeta` (Task 1), `Method` and `UnsubTargets` (Task 1).
 - Produces:
+
   ```ts
   export function decodeRfc2047(s: string): string;
-  export function parseFrom(raw: string | undefined): { name: string; address: string } | null; // address lowercased
-  export function parseListUnsubscribe(raw: string | undefined): { httpsUrl?: string; webUrl?: string; mailto?: string };
+  export function parseFrom(
+    raw: string | undefined,
+  ): { name: string; address: string } | null; // address lowercased
+  export function parseListUnsubscribe(raw: string | undefined): {
+    httpsUrl?: string;
+    webUrl?: string;
+    mailto?: string;
+  };
   export function isOneClickPost(raw: string | undefined): boolean;
-  export function dkimCoversListUnsubscribe(dkimSignatures: string[], authResults: string[]): boolean;
-  export interface AnalyzedMessage { id: string; internalDate: number; sender: string; name: string; subject: string; method: Method; targets: UnsubTargets }
+  export function dkimCoversListUnsubscribe(
+    dkimSignatures: string[],
+    authResults: string[],
+  ): boolean;
+  export interface AnalyzedMessage {
+    id: string;
+    internalDate: number;
+    sender: string;
+    name: string;
+    subject: string;
+    method: Method;
+    targets: UnsubTargets;
+  }
   export function analyzeMessage(meta: MessageMeta): AnalyzedMessage | null; // null when no parsable From or no usable target
   ```
 
@@ -229,7 +329,7 @@ Tasks in Wave B must not edit `package.json`, `shared/types.ts` or `server/gmail
     - `<http://a.com/u>` gives `webUrl` set and `httpsUrl` undefined.
     - Both `<http://a.com/1>, <https://a.com/2>` gives `webUrl` = `https://a.com/2`.
     - `<ftp://x>` and garbage give `{}`.
-  - `isOneClickPost`: `List-Unsubscribe=One-Click` and ` list-unsubscribe=one-click ` give true. `undefined` and `List-Unsubscribe=Other` give false.
+  - `isOneClickPost`: `List-Unsubscribe=One-Click` and `list-unsubscribe=one-click` give true. `undefined` and `List-Unsubscribe=Other` give false.
   - `dkimCoversListUnsubscribe`, using `sig = "v=1; a=rsa-sha256; d=news.example.com; s=s1;\r\n h=from:to:subject:list-unsubscribe:list-unsubscribe-post; bh=x; b=y"` and `ar = "mx.google.com;\r\n dkim=pass header.i=@news.example.com header.s=s1 header.b=abc;\r\n spf=pass smtp.mailfrom=x"`:
     - `[sig]` with `[ar]` gives true.
     - `header.i=@mail.news.example.com` (a subdomain of d) gives true.
@@ -259,31 +359,71 @@ Tasks in Wave B must not edit `package.json`, `shared/types.ts` or `server/gmail
 ### Task 3: Gmail clients and retry
 
 **Files:**
+
 - Create: `server/gmail/retry.ts`, `server/gmail/google.ts`, `server/gmail/fake.ts`
 - Test: `tests/gmail/retry.test.ts`, `tests/gmail/google.test.ts`, `tests/gmail/fake.test.ts`
 
 **Interfaces:**
+
 - Consumes: `GmailClient`, `MessageMeta`, `METADATA_HEADERS`, `AuthExpiredError` (Task 1); `RETRY` (Task 1); `mapLimit` (Task 1).
 - Produces:
+
   ```ts
   // retry.ts
-  export interface RetryOptions { maxAttempts?: number; baseMs?: number; capMs?: number; sleep?: (ms: number) => Promise<void>; random?: () => number }
+  export interface RetryOptions {
+    maxAttempts?: number;
+    baseMs?: number;
+    capMs?: number;
+    sleep?: (ms: number) => Promise<void>;
+    random?: () => number;
+  }
   export function isRetryableGmailError(err: unknown): boolean; // status 429 or >=500, or 403 with reason rateLimitExceeded|userRateLimitExceeded
-  export function isAuthError(err: unknown): boolean;           // status 401, or "invalid_grant" in response.data.error / message
-  export function withRetry<T>(fn: () => Promise<T>, opts?: RetryOptions): Promise<T>;
+  export function isAuthError(err: unknown): boolean; // status 401, or "invalid_grant" in response.data.error / message
+  export function withRetry<T>(
+    fn: () => Promise<T>,
+    opts?: RetryOptions,
+  ): Promise<T>;
   // google.ts
-  export class GoogleGmailClient implements GmailClient { constructor(api: gmail_v1.Gmail, opts?: { retry?: RetryOptions; trashConcurrency?: number /* default 8 */ }) }
+  export class GoogleGmailClient implements GmailClient {
+    constructor(
+      api: gmail_v1.Gmail,
+      opts?: {
+        retry?: RetryOptions;
+        trashConcurrency?: number; /* default 8 */
+      },
+    );
+  }
   // fake.ts
-  export interface FakeMessage { id: string; internalDate: number; headers: Record<string, string[]>; labels: string[]; mentionsUnsubscribe: boolean }
+  export interface FakeMessage {
+    id: string;
+    internalDate: number;
+    headers: Record<string, string[]>;
+    labels: string[];
+    mentionsUnsubscribe: boolean;
+  }
   export class FakeGmailClient implements GmailClient {
-    constructor(opts?: { email?: string; messages?: FakeMessage[]; now?: () => number });
+    constructor(opts?: {
+      email?: string;
+      messages?: FakeMessage[];
+      now?: () => number;
+    });
     readonly messages: Map<string, FakeMessage>;
-    readonly sent: string[];                  // raw RFC 822 strings
-    readonly failMetadataFor: Set<string>;    // ids whose getMessageMetadata rejects
+    readonly sent: string[]; // raw RFC 822 strings
+    readonly failMetadataFor: Set<string>; // ids whose getMessageMetadata rejects
     failNext?: { method: keyof GmailClient; error: Error }; // one-shot injected failure
     reset(messages: FakeMessage[]): void;
   }
-  export interface FakeMessageSpec { id: string; from: string; subject?: string; daysAgo: number; listUnsubscribe?: string; oneClick?: boolean; dkim?: "pass" | "fail" | "none"; labels?: string[]; mentionsUnsubscribe?: boolean }
+  export interface FakeMessageSpec {
+    id: string;
+    from: string;
+    subject?: string;
+    daysAgo: number;
+    listUnsubscribe?: string;
+    oneClick?: boolean;
+    dkim?: "pass" | "fail" | "none";
+    labels?: string[];
+    mentionsUnsubscribe?: boolean;
+  }
   export function fakeMessage(spec: FakeMessageSpec, now: number): FakeMessage;
   ```
   - Error shapes to narrow (googleapis/gaxios):
@@ -339,15 +479,27 @@ Tasks in Wave B must not edit `package.json`, `shared/types.ts` or `server/gmail
 ### Task 4: Scanner (`server/scan/scanner.ts`)
 
 **Files:**
+
 - Create: `server/scan/scanner.ts`
 - Test: `tests/scan/scanner.test.ts`
 
 **Interfaces:**
+
 - Consumes: `analyzeMessage` (Task 2); `GmailClient` (Task 1); `FakeGmailClient` and `fakeMessage` (Task 3, tests only); `HistoryStore` (Task 1); `mapLimit`, `SCAN_QUERY`, `SCAN_CONCURRENCY`, `STILL_SENDING_GRACE_MS` (Task 1).
 - Produces:
+
   ```ts
-  export function deriveStatus(lastReceived: number, entry: HistoryEntry | undefined): Status; // §7.3
-  export interface ScanDeps { gmail: GmailClient; history: HistoryStore; now?: () => number; concurrency?: number; onProgress?: (done: number, total: number) => void }
+  export function deriveStatus(
+    lastReceived: number,
+    entry: HistoryEntry | undefined,
+  ): Status; // §7.3
+  export interface ScanDeps {
+    gmail: GmailClient;
+    history: HistoryStore;
+    now?: () => number;
+    concurrency?: number;
+    onProgress?: (done: number, total: number) => void;
+  }
   export function scanMailbox(deps: ScanDeps): Promise<ScanResult>;
   ```
   - Subscriptions are sorted by `count` desc, then `lastReceived` desc.
@@ -378,25 +530,49 @@ Tasks in Wave B must not edit `package.json`, `shared/types.ts` or `server/gmail
 ### Task 5: URL policy and unsubscribe methods
 
 **Files:**
+
 - Create: `server/unsub/urlPolicy.ts`, `server/unsub/methods.ts`
 - Test: `tests/unsub/urlPolicy.test.ts`, `tests/unsub/methods.test.ts`
 
 **Interfaces:**
+
 - Consumes: `GmailClient` (Task 1); `ONE_CLICK_TIMEOUT_MS`, `USER_AGENT` (Task 1).
 - Produces:
+
   ```ts
   // urlPolicy.ts
   export type Resolver = (host: string) => Promise<string[]>;
   export type UrlCheck = { ok: true } | { ok: false; reason: string };
-  export interface UrlPolicyOptions { resolve?: Resolver; allowPrefixes?: string[] } // default resolve: dns.promises.lookup(host,{all:true})
+  export interface UrlPolicyOptions {
+    resolve?: Resolver;
+    allowPrefixes?: string[];
+  } // default resolve: dns.promises.lookup(host,{all:true})
   export function isBlockedIp(ip: string): boolean;
-  export function checkOneClickUrl(url: string, opts?: UrlPolicyOptions): Promise<UrlCheck>;
+  export function checkOneClickUrl(
+    url: string,
+    opts?: UrlPolicyOptions,
+  ): Promise<UrlCheck>;
   // methods.ts
-  export interface MethodOutcome { ok: boolean; detail: string }
-  export function postOneClick(url: string, opts?: { fetchImpl?: typeof fetch; timeoutMs?: number }): Promise<MethodOutcome>;
-  export function parseMailto(mailto: string): { to: string; subject: string; body: string } | null;
-  export function buildRfc822(msg: { to: string; subject: string; body: string }): string;
-  export function sendMailto(gmail: GmailClient, mailto: string): Promise<MethodOutcome>;
+  export interface MethodOutcome {
+    ok: boolean;
+    detail: string;
+  }
+  export function postOneClick(
+    url: string,
+    opts?: { fetchImpl?: typeof fetch; timeoutMs?: number },
+  ): Promise<MethodOutcome>;
+  export function parseMailto(
+    mailto: string,
+  ): { to: string; subject: string; body: string } | null;
+  export function buildRfc822(msg: {
+    to: string;
+    subject: string;
+    body: string;
+  }): string;
+  export function sendMailto(
+    gmail: GmailClient,
+    mailto: string,
+  ): Promise<MethodOutcome>;
   ```
   - Blocked ranges, via `net.BlockList`:
     - IPv4: `0.0.0.0/8`, `10.0.0.0/8`, `100.64.0.0/10`, `127.0.0.0/8`, `169.254.0.0/16`, `172.16.0.0/12`, `192.168.0.0/16`, `224.0.0.0/4`, `255.255.255.255/32`.
@@ -457,21 +633,35 @@ Tasks in Wave B must not edit `package.json`, `shared/types.ts` or `server/gmail
 ### Task 6: Unsubscribe runner (`server/unsub/runner.ts`)
 
 **Files:**
+
 - Create: `server/unsub/runner.ts`, `shared/status.ts`
 - Test: `tests/unsub/runner.test.ts`
 
 **Interfaces:**
+
 - Consumes: `postOneClick`, `sendMailto`, `UrlCheck` (Task 5); `HistoryStore` (Task 1); `GmailClient`, `AuthExpiredError` (Task 1); `mapLimit`, `UNSUB_CONCURRENCY` (Task 1); `FakeGmailClient` and `fakeMessage` (Task 3, tests).
 - Produces:
+
   ```ts
   export interface RunnerDeps {
-    gmail: GmailClient; history: HistoryStore;
+    gmail: GmailClient;
+    history: HistoryStore;
     checkUrl: (url: string) => Promise<UrlCheck>;
     postOneClick: (url: string) => Promise<MethodOutcome>;
-    now?: () => number; concurrency?: number;
+    now?: () => number;
+    concurrency?: number;
   }
-  export function unsubscribeSender(sub: Subscription, cleanup: CleanupMode, deps: RunnerDeps): Promise<SenderResult>;
-  export function runUnsubscribe(subs: Subscription[], cleanup: CleanupMode, deps: RunnerDeps, onResult: (r: SenderResult) => void): Promise<SenderResult[]>;
+  export function unsubscribeSender(
+    sub: Subscription,
+    cleanup: CleanupMode,
+    deps: RunnerDeps,
+  ): Promise<SenderResult>;
+  export function runUnsubscribe(
+    subs: Subscription[],
+    cleanup: CleanupMode,
+    deps: RunnerDeps,
+    onResult: (r: SenderResult) => void,
+  ): Promise<SenderResult[]>;
   // shared/status.ts (pure, imported by the runner, server/app.ts and the web UI; no duplicates):
   export function statusFromResult(r: SenderResult): Status; // unsubscribed→"unsubscribed", manual→"manual", failed→"failed"
   ```
@@ -511,10 +701,12 @@ Tasks in Wave B must not edit `package.json`, `shared/types.ts` or `server/gmail
 ### Task 6b: Exact-sender verification before cleanup (controller ruling, added after Task 6)
 
 **Files:**
+
 - Modify: `server/unsub/runner.ts`
 - Test: `tests/unsub/runner.test.ts`
 
 **Interfaces:**
+
 - Consumes: `parseFrom` (Task 2, `server/scan/headers.ts`), `GmailClient.getMessageMetadata` (Task 1/3), `mapLimit`, `SCAN_CONCURRENCY` (Task 1), `AuthExpiredError`.
 - Produces: no new exports. The cleanup behavior follows spec §8 step 3, "Exact-sender verification".
   - After `listMessageIds("from:(" + sender + ")")`, fetch each id's metadata with `mapLimit(ids, SCAN_CONCURRENCY, …)`.
@@ -545,25 +737,38 @@ Tasks in Wave B must not edit `package.json`, `shared/types.ts` or `server/gmail
 ### Task 7: Google OAuth (`server/auth/google.ts`)
 
 **Files:**
+
 - Create: `server/auth/google.ts`
 - Test: `tests/auth/google.test.ts`
 
 **Interfaces:**
+
 - Consumes: `TokenStore` (Task 1); `GMAIL_SCOPE`, `OAUTH_STATE_TTL_MS` (Task 1).
 - Produces:
+
   ```ts
   export class InvalidStateError extends Error {}
-  export interface GoogleAuthOptions { clientId: string; clientSecret: string; redirectUri: string; tokens: TokenStore; now?: () => number; oauthClient?: OAuth2Client }
+  export interface GoogleAuthOptions {
+    clientId: string;
+    clientSecret: string;
+    redirectUri: string;
+    tokens: TokenStore;
+    now?: () => number;
+    oauthClient?: OAuth2Client;
+  }
   export class GoogleAuth {
     constructor(opts: GoogleAuthOptions);
     readonly client: OAuth2Client;
-    init(): Promise<void>;                 // load tokens into client; on client "tokens" event → tokens.save(merged)
-    createAuthUrl(): string;               // access_type offline, prompt consent, scope [GMAIL_SCOPE], random 32-byte hex state stored with expiry
-    handleCallback(code: string | undefined, state: string | undefined): Promise<void>; // validates + consumes state, getToken, setCredentials, save, clears authError
-    isSignedIn(): boolean;                 // client has a refresh_token
+    init(): Promise<void>; // load tokens into client; on client "tokens" event → tokens.save(merged)
+    createAuthUrl(): string; // access_type offline, prompt consent, scope [GMAIL_SCOPE], random 32-byte hex state stored with expiry
+    handleCallback(
+      code: string | undefined,
+      state: string | undefined,
+    ): Promise<void>; // validates + consumes state, getToken, setCredentials, save, clears authError
+    isSignedIn(): boolean; // client has a refresh_token
     readonly authError: "expired" | undefined;
-    markExpired(): Promise<void>;          // tokens.clear(), client.setCredentials({}), authError = "expired"
-    logout(): Promise<void>;               // revokeCredentials best effort (errors swallowed), tokens.clear(), setCredentials({}), authError = undefined
+    markExpired(): Promise<void>; // tokens.clear(), client.setCredentials({}), authError = "expired"
+    logout(): Promise<void>; // revokeCredentials best effort (errors swallowed), tokens.clear(), setCredentials({}), authError = undefined
   }
   ```
 
@@ -588,16 +793,33 @@ Tasks in Wave B must not edit `package.json`, `shared/types.ts` or `server/gmail
 ### Task 8: Config, security guards, job registry
 
 **Files:**
+
 - Create: `server/config.ts`, `server/security.ts`, `server/jobs.ts`
 - Test: `tests/config.test.ts`, `tests/security.test.ts`, `tests/jobs.test.ts`
 
 **Interfaces:**
+
 - Consumes: `Job`, `SenderResult`, `JobError` (Task 1); `AuthExpiredError` (Task 1); `MAX_FINISHED_JOBS` (Task 1).
 - Produces:
+
   ```ts
   // config.ts
-  export interface AppConfig { port: number; host: "127.0.0.1"; clientId?: string; clientSecret?: string; demo: boolean; prod: boolean; dataDir: string; redirectUri: string; configured: boolean }
-  export function loadConfig(env?: NodeJS.ProcessEnv, argv?: string[], cwd?: string): AppConfig;
+  export interface AppConfig {
+    port: number;
+    host: "127.0.0.1";
+    clientId?: string;
+    clientSecret?: string;
+    demo: boolean;
+    prod: boolean;
+    dataDir: string;
+    redirectUri: string;
+    configured: boolean;
+  }
+  export function loadConfig(
+    env?: NodeJS.ProcessEnv,
+    argv?: string[],
+    cwd?: string,
+  ): AppConfig;
   //   port = Number(env.PORT) || 3000; demo = env.FAKE_GMAIL === "1" || argv.includes("--demo"); prod = argv.includes("--prod")
   //   dataDir = resolve(cwd, env.DATA_DIR ?? ".data"); redirectUri = `http://127.0.0.1:${port}/api/auth/callback`
   //   configured = demo || (!!clientId && !!clientSecret)
@@ -605,13 +827,20 @@ Tasks in Wave B must not edit `package.json`, `shared/types.ts` or `server/gmail
   export function hostGuard(port: number): RequestHandler; // Host must be 127.0.0.1:<port> or localhost:<port> → else 403 text "Forbidden host"
   export function csrfGuard(port: number): RequestHandler; // methods other than GET/HEAD/OPTIONS: content-type must be application/json (415) and Origin, if present, must be http://127.0.0.1:<port> or http://localhost:<port> (403)
   // jobs.ts
-  export interface JobControl { setProgress(done: number, total: number): void; addResult(r: SenderResult): void }
+  export interface JobControl {
+    setProgress(done: number, total: number): void;
+    addResult(r: SenderResult): void;
+  }
   export class JobRegistry {
     constructor(opts?: { now?: () => number });
     get active(): Job | undefined;
     get(id: string): Job | undefined;
-    start(kind: Job["kind"], senders: string[], run: (ctl: JobControl) => Promise<void>): { ok: true; job: Job } | { ok: false; activeJobId: string };
-    clear(): void;                        // drops all jobs (used by logout and demo reset)
+    start(
+      kind: Job["kind"],
+      senders: string[],
+      run: (ctl: JobControl) => Promise<void>,
+    ): { ok: true; job: Job } | { ok: false; activeJobId: string };
+    clear(): void; // drops all jobs (used by logout and demo reset)
   }
   //   run resolves → state "done"; rejects with AuthExpiredError → error {code:"AUTH_EXPIRED"};
   //   with an error that has a numeric `status` or a `response` property (gaxios/googleapis) → "GMAIL_ERROR"; else "INTERNAL".
@@ -654,23 +883,33 @@ Tasks in Wave B must not edit `package.json`, `shared/types.ts` or `server/gmail
 ### Task 9: API app, demo mode, server entry
 
 **Files:**
+
 - Create: `server/app.ts`, `server/demo.ts`, `server/index.ts`, `web/index.html`, `web/main.tsx` (placeholder `<div>Loading…</div>` render, replaced in Task 10)
 - Test: `tests/app.test.ts`, `tests/demo.test.ts`
 
 **Interfaces:**
+
 - Consumes: everything above. Specifically: `scanMailbox` (T4); `runUnsubscribe` (T6), `statusFromResult` (`shared/status.ts`, T6); `checkOneClickUrl`, `postOneClick` (T5); `GoogleAuth`, `InvalidStateError` (T7); `loadConfig`, `hostGuard`, `csrfGuard`, `JobRegistry` (T8); `GoogleGmailClient`, `FakeGmailClient`, `fakeMessage` (T3); `HistoryStore`, `TokenStore` (T1).
 - Produces:
+
   ```ts
   // demo.ts
-  export function createDemoMailbox(opts: { now: number; fakeBaseUrl: string }): FakeMessage[];
+  export function createDemoMailbox(opts: {
+    now: number;
+    fakeBaseUrl: string;
+  }): FakeMessage[];
   export function fakeEndpointsRouter(): Router; // mounted at /__fake: POST /unsub/ok/:id → 200, /unsub/fail/:id → 500, /unsub/redirect/:id → 302 Location /
   // app.ts
   export interface AppDeps {
-    config: AppConfig; gmail: GmailClient; auth?: GoogleAuth;   // auth undefined in demo mode
-    history: HistoryStore; jobs: JobRegistry;
-    checkUrl: (url: string) => Promise<UrlCheck>; postOneClick: (url: string) => Promise<MethodOutcome>;
+    config: AppConfig;
+    gmail: GmailClient;
+    auth?: GoogleAuth; // auth undefined in demo mode
+    history: HistoryStore;
+    jobs: JobRegistry;
+    checkUrl: (url: string) => Promise<UrlCheck>;
+    postOneClick: (url: string) => Promise<MethodOutcome>;
     now?: () => number;
-    demoReset?: () => Promise<void>;                            // demo only: reseed mailbox
+    demoReset?: () => Promise<void>; // demo only: reseed mailbox
   }
   export function createApp(deps: AppDeps): express.Express;
   ```
@@ -737,34 +976,45 @@ Tasks in Wave B must not edit `package.json`, `shared/types.ts` or `server/gmail
 ### Task 10: Web UI shell and subscriptions table
 
 **Files:**
+
 - Create: `web/App.tsx`, `web/api.ts`, `web/format.ts`, `web/styles.css`, `web/components/SetupNotice.tsx`, `SignIn.tsx`, `Header.tsx`, `ScanProgress.tsx`, `SubscriptionTable.tsx`, `StatusCell.tsx` (renders every status in Task 11's StatusCell list. `pending` comes from the `pending` prop, and Mark done calls `onManualDone`.)
 - Modify: `web/main.tsx` (render `<App/>`, import `styles.css`)
 - Create: `playwright.config.ts`, `e2e/scan.spec.ts`
 - Test: `tests/web/format.test.ts`
 
 **Interfaces:**
+
 - Consumes: the API from Task 9 and the types from `shared/types.ts`.
 - Produces:
+
   ```ts
   // web/api.ts
-  export type StartJob = { ok: true; jobId: string } | { ok: false; activeJobId: string };
+  export type StartJob =
+    { ok: true; jobId: string } | { ok: false; activeJobId: string };
   export const api: {
     status(): Promise<StatusResponse>;
     startScan(): Promise<StartJob>;
-    latestScan(): Promise<ScanResult | null>;          // 404 → null
+    latestScan(): Promise<ScanResult | null>; // 404 → null
     startUnsubscribe(req: UnsubscribeRequest): Promise<StartJob>;
-    job(id: string): Promise<Job | null>;              // 404 → null
+    job(id: string): Promise<Job | null>; // 404 → null
     manualDone(sender: string): Promise<void>;
     logout(): Promise<void>;
   };
-  export function pollJob(id: string, onUpdate: (job: Job | null) => void, intervalMs?: number): () => void; // stops itself when job is done/error/null; returns cancel
+  export function pollJob(
+    id: string,
+    onUpdate: (job: Job | null) => void,
+    intervalMs?: number,
+  ): () => void; // stops itself when job is done/error/null; returns cancel
   // web/format.ts
   export function formatReceived(ts: number, now: number): string; // "Today" | "Yesterday" | "N days ago" (2–6) | "MMM d" via Intl en-US
   // SubscriptionTable props
   interface SubscriptionTableProps {
-    rows: Subscription[]; hiddenAtLoad: ReadonlySet<string>; showUnsubscribed: boolean;
-    pending: ReadonlySet<string>;                       // senders in a running job → "Unsubscribing…", not selectable
-    selection: Record<string, boolean>; onSelectionChange: (s: Record<string, boolean>) => void;
+    rows: Subscription[];
+    hiddenAtLoad: ReadonlySet<string>;
+    showUnsubscribed: boolean;
+    pending: ReadonlySet<string>; // senders in a running job → "Unsubscribing…", not selectable
+    selection: Record<string, boolean>;
+    onSelectionChange: (s: Record<string, boolean>) => void;
     globalFilter: string;
     onVisibleSelectedChange: (senders: string[]) => void; // selected ∩ visible (Review Focus 5)
     onManualDone: (sender: string) => void;
@@ -821,16 +1071,27 @@ Tasks in Wave B must not edit `package.json`, `shared/types.ts` or `server/gmail
 ### Task 11: Unsubscribe flow UI
 
 **Files:**
+
 - Create: `web/components/ConfirmDialog.tsx`, `web/components/ResultsPanel.tsx`
 - Modify: `web/App.tsx`. Also `web/components/StatusCell.tsx` and `web/components/SubscriptionTable.tsx`, only to fix gaps against the StatusCell list below; Task 10 already renders it.
 - Create: `e2e/unsubscribe.spec.ts`
 
 **Interfaces:**
+
 - Consumes: `api.startUnsubscribe`, `pollJob`, `api.manualDone` (Task 10); `SubscriptionTable` props (Task 10).
 - Produces:
+
   ```ts
-  interface ConfirmDialogProps { subs: Subscription[]; onCancel: () => void; onConfirm: (cleanup: CleanupMode) => void }
-  interface ResultsPanelProps { results: SenderResult[]; onManualDone: (sender: string) => void; onDismiss: () => void }
+  interface ConfirmDialogProps {
+    subs: Subscription[];
+    onCancel: () => void;
+    onConfirm: (cleanup: CleanupMode) => void;
+  }
+  interface ResultsPanelProps {
+    results: SenderResult[];
+    onManualDone: (sender: string) => void;
+    onDismiss: () => void;
+  }
   ```
   - `data-testid` values:
     - Confirm dialog: `confirm-dialog`, `confirm-count-one-click`, `confirm-count-mailto`, `confirm-count-manual`, `cleanup-leave`, `cleanup-archive`, `cleanup-trash`, `confirm-submit`, `confirm-cancel`.
@@ -872,6 +1133,7 @@ Tasks in Wave B must not edit `package.json`, `shared/types.ts` or `server/gmail
 ### Task 12: README and final verification
 
 **Files:**
+
 - Modify: `README.md`
 
 - [ ] **Step 1: Write the README** per spec §12. Sections:

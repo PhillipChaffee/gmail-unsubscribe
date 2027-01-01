@@ -39,7 +39,13 @@ export function loadConfig(
  * Where the stores live. Demo mode gets its own subdirectory, so the fake mailbox never writes into
  * the real history.json and POST /__fake/reset can't wipe it.
  */
-export function storePaths(config: Pick<AppConfig, "dataDir" | "demo">): { history: string; tokens: string } {
+export function storePaths(config: Pick<AppConfig, "dataDir" | "demo">): {
+  history: string;
+  tokens: string;
+} {
   const dir = config.demo ? join(config.dataDir, "demo") : config.dataDir;
-  return { history: join(dir, "history.json"), tokens: join(dir, "tokens.json") };
+  return {
+    history: join(dir, "history.json"),
+    tokens: join(dir, "tokens.json"),
+  };
 }

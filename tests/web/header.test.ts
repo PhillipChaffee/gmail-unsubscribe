@@ -5,7 +5,15 @@ import { Header, type HeaderProps } from "../../web/components/Header";
 
 const render = (props: Partial<HeaderProps>) =>
   renderToStaticMarkup(
-    createElement(Header, { busy: false, scanProgress: null, skipped: 0, restarted: false, onRescan: () => {}, onSignOut: () => {}, ...props }),
+    createElement(Header, {
+      busy: false,
+      scanProgress: null,
+      skipped: 0,
+      restarted: false,
+      onRescan: () => {},
+      onSignOut: () => {},
+      ...props,
+    }),
   );
 
 /** The text of the element carrying `data-testid="<id>"`, or null when it isn't rendered. */
@@ -21,7 +29,9 @@ describe("Header skipped notice", () => {
 
   it('uses the exact copy "N emails couldn\'t be read" for every N > 0 (Global Constraints)', () => {
     for (const n of [1, 3, 1234]) {
-      expect(textOf(render({ skipped: n }), "skipped-notice")).toBe(`${n} emails couldn't be read`);
+      expect(textOf(render({ skipped: n }), "skipped-notice")).toBe(
+        `${n} emails couldn't be read`,
+      );
     }
   });
 });

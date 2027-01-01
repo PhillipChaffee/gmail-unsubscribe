@@ -10,8 +10,14 @@ export interface ConfirmDialogProps {
 /** One line per method, in §3.4's order and words. */
 const METHOD_LINES: { method: Method; text: (n: number) => string }[] = [
   { method: "one-click", text: (n) => `${n} by one-click` },
-  { method: "mailto", text: (n) => `${n} by email: sends an unsubscribe email from your account` },
-  { method: "manual", text: (n) => `${n} manual: you'll finish in your browser` },
+  {
+    method: "mailto",
+    text: (n) => `${n} by email: sends an unsubscribe email from your account`,
+  },
+  {
+    method: "manual",
+    text: (n) => `${n} manual: you'll finish in your browser`,
+  },
 ];
 
 const CLEANUP_OPTIONS: { mode: CleanupMode; label: string }[] = [
@@ -25,7 +31,11 @@ const CLEANUP_OPTIONS: { mode: CleanupMode; label: string }[] = [
  * consent RFC 8058 requires before a one-click POST. A modal <dialog>, so Escape cancels and the page
  * behind it can't be used meanwhile.
  */
-export function ConfirmDialog({ subs, onCancel, onConfirm }: ConfirmDialogProps) {
+export function ConfirmDialog({
+  subs,
+  onCancel,
+  onConfirm,
+}: ConfirmDialogProps) {
   const [cleanup, setCleanup] = useState<CleanupMode>("leave");
   const ref = useRef<HTMLDialogElement>(null);
 
@@ -37,7 +47,8 @@ export function ConfirmDialog({ subs, onCancel, onConfirm }: ConfirmDialogProps)
     return () => dialog.close();
   }, []);
 
-  const count = (method: Method) => subs.filter((s) => s.method === method).length;
+  const count = (method: Method) =>
+    subs.filter((s) => s.method === method).length;
 
   return (
     <dialog
@@ -51,7 +62,8 @@ export function ConfirmDialog({ subs, onCancel, onConfirm }: ConfirmDialogProps)
       }}
     >
       <h2 id="confirm-title">
-        Unsubscribe from {subs.length} {subs.length === 1 ? "sender" : "senders"}?
+        Unsubscribe from {subs.length}{" "}
+        {subs.length === 1 ? "sender" : "senders"}?
       </h2>
       <ul className="confirm-counts">
         {METHOD_LINES.map(({ method, text }) => {
@@ -85,7 +97,12 @@ export function ConfirmDialog({ subs, onCancel, onConfirm }: ConfirmDialogProps)
         <button type="button" data-testid="confirm-cancel" onClick={onCancel}>
           Cancel
         </button>
-        <button type="button" className="button-primary" data-testid="confirm-submit" onClick={() => onConfirm(cleanup)}>
+        <button
+          type="button"
+          className="button-primary"
+          data-testid="confirm-submit"
+          onClick={() => onConfirm(cleanup)}
+        >
           Unsubscribe
         </button>
       </div>

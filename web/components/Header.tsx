@@ -16,7 +16,15 @@ export interface HeaderProps {
 }
 
 /** The signed-in header (§3.2) and the scan notices under it. */
-export function Header({ email, busy, scanProgress, skipped, restarted, onRescan, onSignOut }: HeaderProps) {
+export function Header({
+  email,
+  busy,
+  scanProgress,
+  skipped,
+  restarted,
+  onRescan,
+  onSignOut,
+}: HeaderProps) {
   return (
     <header className="header">
       <div className="header-bar">
@@ -27,10 +35,19 @@ export function Header({ email, busy, scanProgress, skipped, restarted, onRescan
               {email}
             </span>
           )}
-          <button type="button" data-testid="rescan-button" onClick={onRescan} disabled={busy}>
+          <button
+            type="button"
+            data-testid="rescan-button"
+            onClick={onRescan}
+            disabled={busy}
+          >
             Rescan
           </button>
-          <button type="button" data-testid="signout-button" onClick={onSignOut}>
+          <button
+            type="button"
+            data-testid="signout-button"
+            onClick={onSignOut}
+          >
             Sign out
           </button>
         </div>

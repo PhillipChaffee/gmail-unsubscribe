@@ -17,7 +17,8 @@ type ErrorShape = {
   response?: { status?: unknown; data?: { error?: unknown } };
 };
 
-const asShape = (err: unknown): ErrorShape => (typeof err === "object" && err !== null ? (err as ErrorShape) : {});
+const asShape = (err: unknown): ErrorShape =>
+  typeof err === "object" && err !== null ? (err as ErrorShape) : {};
 
 function statusOf(err: unknown): number | undefined {
   const e = asShape(err);
@@ -30,7 +31,10 @@ function statusOf(err: unknown): number | undefined {
 function reasonOf(err: unknown): string | undefined {
   const e = asShape(err);
   const dataErr = e.response?.data?.error;
-  const nested = typeof dataErr === "object" && dataErr !== null ? (dataErr as ErrorShape).errors?.[0]?.reason : undefined;
+  const nested =
+    typeof dataErr === "object" && dataErr !== null
+      ? (dataErr as ErrorShape).errors?.[0]?.reason
+      : undefined;
   const reason = e.errors?.[0]?.reason ?? nested;
   return typeof reason === "string" ? reason : undefined;
 }
@@ -53,18 +57,24 @@ export function isAuthError(err: unknown): boolean {
   return typeof e.message === "string" && /invalid_grant/.test(e.message);
 }
 
-export async function withRetry<T>(fn: () => Promise<T>, opts: RetryOptions = {}): Promise<T> {
+export async function withRetry<T>(
+  fn: () => Promise<T>,
+  opts: RetryOptions = {},
+): Promise<T> {
   const maxAttempts = opts.maxAttempts ?? RETRY.maxAttempts;
   const baseMs = opts.baseMs ?? RETRY.baseMs;
   const capMs = opts.capMs ?? RETRY.capMs;
-  const sleep = opts.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
+  const sleep =
+    opts.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
   const random = opts.random ?? Math.random;
   for (let attempt = 1; ; attempt++) {
     try {
       return await fn();
     } catch (err) {
       if (attempt >= maxAttempts || !isRetryableGmailError(err)) throw err;
-      await sleep(random() * Math.min(capMs, baseMs * RETRY.factor ** (attempt - 1)));
+      await sleep(
+        random() * Math.min(capMs, baseMs * RETRY.factor ** (attempt - 1)),
+      );
     }
   }
 }

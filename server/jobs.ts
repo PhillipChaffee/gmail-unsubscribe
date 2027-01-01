@@ -14,7 +14,8 @@ function toJobError(err: unknown): JobError {
   if (err instanceof AuthExpiredError) return { code: "AUTH_EXPIRED", message };
   if (typeof err === "object" && err !== null) {
     const e = err as { status?: unknown; response?: unknown };
-    if (typeof e.status === "number" || e.response !== undefined) return { code: "GMAIL_ERROR", message };
+    if (typeof e.status === "number" || e.response !== undefined)
+      return { code: "GMAIL_ERROR", message };
   }
   return { code: "INTERNAL", message };
 }
@@ -28,7 +29,8 @@ export class JobRegistry {
   }
 
   get active(): Job | undefined {
-    for (const job of this.jobs.values()) if (job.state === "running") return job;
+    for (const job of this.jobs.values())
+      if (job.state === "running") return job;
     return undefined;
   }
 
@@ -95,7 +97,13 @@ export class JobRegistry {
   }
 
   private evict(): void {
-    const finished = [...this.jobs.values()].filter((j) => j.state !== "running");
-    for (const j of finished.slice(0, Math.max(0, finished.length - MAX_FINISHED_JOBS))) this.jobs.delete(j.id);
+    const finished = [...this.jobs.values()].filter(
+      (j) => j.state !== "running",
+    );
+    for (const j of finished.slice(
+      0,
+      Math.max(0, finished.length - MAX_FINISHED_JOBS),
+    ))
+      this.jobs.delete(j.id);
   }
 }

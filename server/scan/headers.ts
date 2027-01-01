@@ -30,8 +30,14 @@ function decodeWord(charset: string, enc: string, text: string): string {
 
 /** Decodes RFC 2047 encoded words; text without encoded words is returned unchanged. */
 export function decodeRfc2047(s: string): string {
-  const joined = s.replace(/(=\?[^?\s]+\?[BbQq]\?[^?\s]*\?=)\s+(?==\?[^?\s]+\?[BbQq]\?[^?\s]*\?=)/g, "$1");
-  return joined.replace(ENCODED_WORD, (_m, cs: string, enc: string, text: string) => decodeWord(cs, enc, text));
+  const joined = s.replace(
+    /(=\?[^?\s]+\?[BbQq]\?[^?\s]*\?=)\s+(?==\?[^?\s]+\?[BbQq]\?[^?\s]*\?=)/g,
+    "$1",
+  );
+  return joined.replace(
+    ENCODED_WORD,
+    (_m, cs: string, enc: string, text: string) => decodeWord(cs, enc, text),
+  );
 }
 
 /** One address without a display name or angle brackets. */
@@ -46,7 +52,9 @@ const CONTROL_CHAR = /[\x00-\x1f\x7f]/;
  * address: a list (`a@x,b@y`, `;`) would send mail from the user's account to people the confirm
  * dialog never showed. Recipients in the query (`to=`, `cc=`, `bcc=`) are ignored.
  */
-export function parseMailto(mailto: string): { to: string; subject: string; body: string } | null {
+export function parseMailto(
+  mailto: string,
+): { to: string; subject: string; body: string } | null {
   if (!/^mailto:/i.test(mailto)) return null;
   const rest = mailto.slice("mailto:".length);
   const q = rest.indexOf("?");
@@ -60,7 +68,9 @@ export function parseMailto(mailto: string): { to: string; subject: string; body
     for (const pair of query.split("&")) {
       if (!pair) continue;
       const eq = pair.indexOf("=");
-      const key = decodeURIComponent(eq === -1 ? pair : pair.slice(0, eq)).toLowerCase();
+      const key = decodeURIComponent(
+        eq === -1 ? pair : pair.slice(0, eq),
+      ).toLowerCase();
       const value = eq === -1 ? "" : decodeURIComponent(pair.slice(eq + 1));
       if (key === "subject") subject = value;
       else if (key === "body") body = value;
@@ -75,7 +85,9 @@ export function parseMailto(mailto: string): { to: string; subject: string; body
   return { to, subject, body };
 }
 
-export function parseFrom(raw: string | undefined): { name: string; address: string } | null {
+export function parseFrom(
+  raw: string | undefined,
+): { name: string; address: string } | null {
   if (!raw) return null;
   const s = raw.replace(/\s+/g, " ").trim();
   const angle = /^(.*)<([^<>]*)>\s*$/.exec(s);
@@ -95,7 +107,11 @@ export function parseFrom(raw: string | undefined): { name: string; address: str
   return { name: decodeRfc2047(name).trim(), address: address.toLowerCase() };
 }
 
-export function parseListUnsubscribe(raw: string | undefined): { httpsUrl?: string; webUrl?: string; mailto?: string } {
+export function parseListUnsubscribe(raw: string | undefined): {
+  httpsUrl?: string;
+  webUrl?: string;
+  mailto?: string;
+} {
   if (!raw) return {};
   const bracketed = [...raw.matchAll(/<([^<>]*)>/g)].map((m) => m[1]!);
   const items = bracketed.length > 0 ? bracketed : raw.split(",");
@@ -119,7 +135,10 @@ export function parseListUnsubscribe(raw: string | undefined): { httpsUrl?: stri
 }
 
 export function isOneClickPost(raw: string | undefined): boolean {
-  return raw !== undefined && raw.trim().toLowerCase() === "list-unsubscribe=one-click";
+  return (
+    raw !== undefined &&
+    raw.trim().toLowerCase() === "list-unsubscribe=one-click"
+  );
 }
 
 const TRUSTED_AUTHSERV_ID = "mx.google.com";
@@ -132,7 +151,8 @@ function passingDkimDomains(authResults: string[]): string[] {
     for (const seg of segments) {
       const t = seg.trim().toLowerCase();
       if (!t.startsWith("dkim=pass")) continue;
-      for (const m of t.matchAll(/header\.[id]=(?:[^\s;@]*@)?([^\s;@]+)/g)) domains.push(m[1]!);
+      for (const m of t.matchAll(/header\.[id]=(?:[^\s;@]*@)?([^\s;@]+)/g))
+        domains.push(m[1]!);
     }
   }
   return domains;
@@ -152,12 +172,20 @@ function parseDkimSignature(sig: string): { d: string; h: string[] } | null {
   return d && h ? { d, h } : null;
 }
 
-export function dkimCoversListUnsubscribe(dkimSignatures: string[], authResults: string[]): boolean {
+export function dkimCoversListUnsubscribe(
+  dkimSignatures: string[],
+  authResults: string[],
+): boolean {
   const passing = passingDkimDomains(authResults);
   if (passing.length === 0) return false;
   return dkimSignatures.some((raw) => {
     const sig = parseDkimSignature(raw);
-    if (!sig || !sig.h.includes("list-unsubscribe") || !sig.h.includes("list-unsubscribe-post")) return false;
+    if (
+      !sig ||
+      !sig.h.includes("list-unsubscribe") ||
+      !sig.h.includes("list-unsubscribe-post")
+    )
+      return false;
     return passing.some((p) => p === sig.d || p.endsWith("." + sig.d));
   });
 }
@@ -182,20 +210,29 @@ export function analyzeMessage(meta: MessageMeta): AnalyzedMessage | null {
   const eligible =
     isOneClickPost(h["list-unsubscribe-post"]?.[0]) &&
     parsed.httpsUrl !== undefined &&
-    dkimCoversListUnsubscribe(h["dkim-signature"] ?? [], h["authentication-results"] ?? []);
+    dkimCoversListUnsubscribe(
+      h["dkim-signature"] ?? [],
+      h["authentication-results"] ?? [],
+    );
 
   const targets: UnsubTargets = {};
   if (eligible && parsed.httpsUrl) targets.oneClickUrl = parsed.httpsUrl;
   if (parsed.mailto) targets.mailto = parsed.mailto;
   if (parsed.webUrl) targets.webUrl = parsed.webUrl;
 
-  const method: Method = eligible ? "one-click" : parsed.mailto ? "mailto" : "manual";
+  const method: Method = eligible
+    ? "one-click"
+    : parsed.mailto
+      ? "mailto"
+      : "manual";
   return {
     id: meta.id,
     internalDate: meta.internalDate,
     sender: from.address,
     name: from.name,
-    subject: decodeRfc2047((h["subject"]?.[0] ?? "").replace(/\s+/g, " ").trim()),
+    subject: decodeRfc2047(
+      (h["subject"]?.[0] ?? "").replace(/\s+/g, " ").trim(),
+    ),
     method,
     targets,
   };

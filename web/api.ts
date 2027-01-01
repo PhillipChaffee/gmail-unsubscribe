@@ -1,9 +1,17 @@
-import type { BusyResponse, Job, JobStartResponse, ScanResult, StatusResponse, UnsubscribeRequest } from "../shared/types";
+import type {
+  BusyResponse,
+  Job,
+  JobStartResponse,
+  ScanResult,
+  StatusResponse,
+  UnsubscribeRequest,
+} from "../shared/types";
 
 /** How often the UI polls a running job (Global Constraints). */
 export const POLL_INTERVAL_MS = 500;
 
-export type StartJob = { ok: true; jobId: string } | { ok: false; activeJobId: string };
+export type StartJob =
+  { ok: true; jobId: string } | { ok: false; activeJobId: string };
 
 /** A non-OK API response. `code` is the body's `error` field ('' when there is none). */
 export class ApiError extends Error {
@@ -11,19 +19,33 @@ export class ApiError extends Error {
     readonly status: number,
     readonly code: string,
   ) {
-    super(code ? `Request failed: ${code} (HTTP ${status})` : `Request failed (HTTP ${status})`);
+    super(
+      code
+        ? `Request failed: ${code} (HTTP ${status})`
+        : `Request failed (HTTP ${status})`,
+    );
     this.name = "ApiError";
   }
 }
 
 /** Mutating routes require a JSON Content-Type (§9). */
 const post = (path: string, body: unknown) =>
-  fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  fetch(path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
 
 async function readJson<T>(res: Response): Promise<T> {
   if (res.ok) return (await res.json()) as T;
   const body: unknown = await res.json().catch(() => null);
-  const code = typeof body === "object" && body !== null && "error" in body && typeof body.error === "string" ? body.error : "";
+  const code =
+    typeof body === "object" &&
+    body !== null &&
+    "error" in body &&
+    typeof body.error === "string"
+      ? body.error
+      : "";
   throw new ApiError(res.status, code);
 }
 
@@ -32,7 +54,11 @@ async function readOrNull<T>(res: Response): Promise<T | null> {
 }
 
 async function readStart(res: Response): Promise<StartJob> {
-  if (res.status === 409) return { ok: false, activeJobId: ((await res.json()) as BusyResponse).activeJobId };
+  if (res.status === 409)
+    return {
+      ok: false,
+      activeJobId: ((await res.json()) as BusyResponse).activeJobId,
+    };
   return { ok: true, jobId: (await readJson<JobStartResponse>(res)).jobId };
 }
 
@@ -68,7 +94,11 @@ export const api = {
  * reporting a done or error job, or null (unknown job). A failed request is retried on the next tick.
  * Returns a cancel function; after cancelling, no further update is reported.
  */
-export function pollJob(id: string, onUpdate: (job: Job | null) => void, intervalMs = POLL_INTERVAL_MS): () => void {
+export function pollJob(
+  id: string,
+  onUpdate: (job: Job | null) => void,
+  intervalMs = POLL_INTERVAL_MS,
+): () => void {
   let cancelled = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const next = () => {

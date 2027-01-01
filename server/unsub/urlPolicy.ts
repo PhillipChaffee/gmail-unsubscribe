@@ -52,9 +52,13 @@ export function isBlockedIp(ip: string): boolean {
   return blocked.check(bare, family === 4 ? "ipv4" : "ipv6");
 }
 
-const defaultResolve: Resolver = async (host) => (await dns.lookup(host, { all: true })).map((a) => a.address);
+const defaultResolve: Resolver = async (host) =>
+  (await dns.lookup(host, { all: true })).map((a) => a.address);
 
-export async function checkOneClickUrl(url: string, opts: UrlPolicyOptions = {}): Promise<UrlCheck> {
+export async function checkOneClickUrl(
+  url: string,
+  opts: UrlPolicyOptions = {},
+): Promise<UrlCheck> {
   if (opts.allowPrefixes?.some((p) => url.startsWith(p))) return { ok: true };
   let u: URL;
   try {
@@ -63,12 +67,16 @@ export async function checkOneClickUrl(url: string, opts: UrlPolicyOptions = {})
     return { ok: false, reason: "invalid URL" };
   }
   if (u.protocol !== "https:") return { ok: false, reason: "not https" };
-  if (u.username || u.password) return { ok: false, reason: "credentials in URL" };
+  if (u.username || u.password)
+    return { ok: false, reason: "credentials in URL" };
   const host = u.hostname.toLowerCase();
-  if (host === "localhost" || host.endsWith(".localhost")) return { ok: false, reason: "local host" };
+  if (host === "localhost" || host.endsWith(".localhost"))
+    return { ok: false, reason: "local host" };
   const bare = host.startsWith("[") ? host.slice(1, -1) : host;
   if (net.isIP(bare) !== 0) {
-    return isBlockedIp(bare) ? { ok: false, reason: "private address" } : { ok: true };
+    return isBlockedIp(bare)
+      ? { ok: false, reason: "private address" }
+      : { ok: true };
   }
   let addrs: string[];
   try {

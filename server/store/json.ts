@@ -22,7 +22,11 @@ export async function readJson<T>(path: string, fallback: T): Promise<T> {
 }
 
 /** Writes to a temp file then renames, so a crash never leaves half-written JSON. */
-export async function writeJsonAtomic(path: string, data: unknown, opts: { mode?: number } = {}): Promise<void> {
+export async function writeJsonAtomic(
+  path: string,
+  data: unknown,
+  opts: { mode?: number } = {},
+): Promise<void> {
   await mkdir(dirname(path), { recursive: true });
   const tmp = `${path}.${process.pid}.${randomUUID()}.tmp`;
   await writeFile(tmp, JSON.stringify(data, null, 2), { mode: opts.mode });

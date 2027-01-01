@@ -1,5 +1,8 @@
 const DAY_MS = 86_400_000;
-const MONTH_DAY = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric" });
+const MONTH_DAY = new Intl.DateTimeFormat("en-US", {
+  month: "short",
+  day: "numeric",
+});
 
 function startOfLocalDay(ts: number): number {
   const d = new Date(ts);
@@ -13,7 +16,9 @@ function startOfLocalDay(ts: number): number {
  * changes. A timestamp in the future (clock skew) reads "Today".
  */
 export function formatReceived(ts: number, now: number): string {
-  const days = Math.round((startOfLocalDay(now) - startOfLocalDay(ts)) / DAY_MS);
+  const days = Math.round(
+    (startOfLocalDay(now) - startOfLocalDay(ts)) / DAY_MS,
+  );
   if (days <= 0) return "Today";
   if (days === 1) return "Yesterday";
   if (days <= 6) return `${days} days ago`;

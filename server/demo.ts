@@ -10,7 +10,14 @@ import { checkOneClickUrl, type UrlCheck } from "./unsub/urlPolicy";
  * - mailto is email only. http has only an http link, so it is manual.
  * - dkim-fail has one-click headers that fail the DKIM gate, so it is demoted to email.
  */
-type Kind = "ok" | "fail-mailto" | "fail-manual" | "redirect" | "mailto" | "http" | "dkim-fail";
+type Kind =
+  | "ok"
+  | "fail-mailto"
+  | "fail-manual"
+  | "redirect"
+  | "mailto"
+  | "http"
+  | "dkim-fail";
 
 interface DemoSender {
   from: string;
@@ -22,42 +29,285 @@ interface DemoSender {
 }
 
 const SENDERS: DemoSender[] = [
-  { from: "Northwind Outfitters <deals@northwindoutfitters.example>", kind: "ok", count: 12, newest: 0.2, subjects: ["48-hour flash sale: 30% off outerwear", "New arrivals for the trail", "Your weekend picks are here"] },
-  { from: "The Daily Brief <briefing@dailybrief.example>", kind: "ok", count: 40, newest: 0.1, subjects: ["Morning Brief: markets edge higher", "Morning Brief: what to watch today", "Evening Brief: the day in five stories"] },
-  { from: "=?UTF-8?Q?Caf=C3=A9_Lumi=C3=A8re?= <bonjour@cafelumiere.example>", kind: "ok", count: 4, newest: 1.5, subjects: ["Seasonal menu: autumn pastries", "Your loyalty reward is waiting"] },
-  { from: "Pixel & Pine Studio <hello@pixelpine.example>", kind: "ok", count: 3, newest: 4, subjects: ["Free icon pack for subscribers", "Design tips: color in dark mode"] },
-  { from: "Harbor Fitness <team@harborfitness.example>", kind: "ok", count: 8, newest: 0.8, subjects: ["Your weekly class schedule", "New: sunrise yoga on Saturdays"] },
-  { from: "Gadget Grove <offers@gadgetgrove.example>", kind: "ok", count: 9, newest: 0.4, subjects: ["Deal of the day: noise-cancelling headphones", "Price drop on items you viewed"] },
-  { from: "Brightside Books <newsletter@brightsidebooks.example>", kind: "ok", count: 5, newest: 2.5, subjects: ["Staff picks for November", "Author Q&A: behind the mystery"] },
-  { from: "Summit Air <news@summitair.example>", kind: "ok", count: 6, newest: 1.2, subjects: ["Fares from $59 this week", "Earn double miles on winter trips"] },
-  { from: "Greenleaf Grocers <weekly@greenleafgrocers.example>", kind: "ok", count: 4, newest: 3, subjects: ["This week's fresh deals", "Recipe: one-pan harvest chicken"] },
-  { from: "Codecraft Weekly <digest@codecraft.example>", kind: "ok", count: 4, newest: 5, subjects: ["Codecraft Weekly #212: type-safe APIs", "Codecraft Weekly #213: profiling in production"] },
-  { from: "Lumen Home <hello@lumenhome.example>", kind: "ok", count: 3, newest: 9, subjects: ["Cozy lighting ideas for long nights", "Members save 15% this weekend"] },
-  { from: '"Velo Supply Co." <ride@velosupply.example>', kind: "ok", count: 2, newest: 12, subjects: ["Winter riding gear checklist", "Tune-up season: book now"] },
-  { from: "Atlas Travel Club <club@atlastravel.example>", kind: "ok", count: 5, newest: 6, subjects: ["Hidden gems: 7 cities to visit in spring", "Your member perks this month"] },
-  { from: "Moonbeam Games <news@moonbeamgames.example>", kind: "ok", count: 3, newest: 2, subjects: ["Patch notes 2.4 are live", "Weekend double XP event"] },
-  { from: "Riverbend Credit Union <updates@riverbendcu.example>", kind: "ok", count: 2, newest: 15, subjects: ["Your monthly financial wellness tips", "Rates update for savings accounts"] },
-  { from: "Petal & Stem <bloom@petalandstem.example>", kind: "ok", count: 3, newest: 7, subjects: ["Fresh bouquets for the weekend", "Free delivery on orders over $40"] },
-  { from: "Urban Threads <style@urbanthreads.example>", kind: "fail-mailto", count: 7, newest: 0.6, subjects: ["Last chance: end-of-season sale", "Styled for you: new looks"] },
-  { from: "Starlight Cinemas <tickets@starlightcinemas.example>", kind: "fail-mailto", count: 4, newest: 3.5, subjects: ["Now showing: this week's premieres", "Members' Tuesday: half-price tickets"] },
-  { from: "QuickCart <promo@quickcart.example>", kind: "fail-mailto", count: 6, newest: 1, subjects: ["Your cart misses you", "Free shipping ends at midnight"] },
-  { from: "Nimbus Cloud Storage <news@nimbuscloud.example>", kind: "fail-manual", count: 2, newest: 10, subjects: ["Product update: faster sync", "Your storage report for October"] },
-  { from: "Orbit Mobile <offers@orbitmobile.example>", kind: "redirect", count: 3, newest: 4.5, subjects: ["Upgrade offer: new phones from $0 down", "Bring a friend, get a month free"] },
-  { from: "Maple Street Bakery <hello@maplestreetbakery.example>", kind: "mailto", count: 3, newest: 2.2, subjects: ["Fresh sourdough every Friday", "Holiday pre-orders are open"] },
-  { from: "The Indie Dev Digest <editor@indiedevdigest.example>", kind: "mailto", count: 2, newest: 8, subjects: ["Issue 48: shipping solo", "Issue 49: pricing your first app"] },
-  { from: "Community Garden Collective <news@gardencollective.example>", kind: "mailto", count: 2, newest: 11, subjects: ["Volunteer day this Saturday", "Seed swap recap"] },
-  { from: "Old Town Hardware <store@oldtownhardware.example>", kind: "mailto", count: 1, newest: 20, subjects: ["Snow shovels are back in stock"] },
-  { from: "Sunset Wine Club <cellar@sunsetwineclub.example>", kind: "http", count: 3, newest: 5.5, subjects: ["Your November tasting notes", "Members-only: library vintages"] },
-  { from: "Retro Arcade Monthly <mail@retroarcade.example>", kind: "http", count: 1, newest: 18, subjects: ["High scores of the month"] },
-  { from: "Bargain Basement <deals@bargainbasement.example>", kind: "http", count: 10, newest: 0.3, subjects: ["Clearance: up to 70% off", "Doorbusters start now", "Today only: buy one, get one"] },
-  { from: "Peak Performance Coaching <coach@peakcoaching.example>", kind: "http", count: 2, newest: 13, subjects: ["Free webinar: build better habits", "Your 5-minute morning routine"] },
-  { from: "Coastal Living Magazine <subscriptions@coastalliving.example>", kind: "dkim-fail", count: 4, newest: 6.5, subjects: ["Subscriber exclusive: beach house tours", "Renew now and save 40%"] },
-  { from: "FreshMeal Kits <hello@freshmealkits.example>", kind: "dkim-fail", count: 5, newest: 1.8, subjects: ["Your next box ships Tuesday", "New on the menu: miso salmon"] },
+  {
+    from: "Northwind Outfitters <deals@northwindoutfitters.example>",
+    kind: "ok",
+    count: 12,
+    newest: 0.2,
+    subjects: [
+      "48-hour flash sale: 30% off outerwear",
+      "New arrivals for the trail",
+      "Your weekend picks are here",
+    ],
+  },
+  {
+    from: "The Daily Brief <briefing@dailybrief.example>",
+    kind: "ok",
+    count: 40,
+    newest: 0.1,
+    subjects: [
+      "Morning Brief: markets edge higher",
+      "Morning Brief: what to watch today",
+      "Evening Brief: the day in five stories",
+    ],
+  },
+  {
+    from: "=?UTF-8?Q?Caf=C3=A9_Lumi=C3=A8re?= <bonjour@cafelumiere.example>",
+    kind: "ok",
+    count: 4,
+    newest: 1.5,
+    subjects: [
+      "Seasonal menu: autumn pastries",
+      "Your loyalty reward is waiting",
+    ],
+  },
+  {
+    from: "Pixel & Pine Studio <hello@pixelpine.example>",
+    kind: "ok",
+    count: 3,
+    newest: 4,
+    subjects: [
+      "Free icon pack for subscribers",
+      "Design tips: color in dark mode",
+    ],
+  },
+  {
+    from: "Harbor Fitness <team@harborfitness.example>",
+    kind: "ok",
+    count: 8,
+    newest: 0.8,
+    subjects: ["Your weekly class schedule", "New: sunrise yoga on Saturdays"],
+  },
+  {
+    from: "Gadget Grove <offers@gadgetgrove.example>",
+    kind: "ok",
+    count: 9,
+    newest: 0.4,
+    subjects: [
+      "Deal of the day: noise-cancelling headphones",
+      "Price drop on items you viewed",
+    ],
+  },
+  {
+    from: "Brightside Books <newsletter@brightsidebooks.example>",
+    kind: "ok",
+    count: 5,
+    newest: 2.5,
+    subjects: ["Staff picks for November", "Author Q&A: behind the mystery"],
+  },
+  {
+    from: "Summit Air <news@summitair.example>",
+    kind: "ok",
+    count: 6,
+    newest: 1.2,
+    subjects: ["Fares from $59 this week", "Earn double miles on winter trips"],
+  },
+  {
+    from: "Greenleaf Grocers <weekly@greenleafgrocers.example>",
+    kind: "ok",
+    count: 4,
+    newest: 3,
+    subjects: ["This week's fresh deals", "Recipe: one-pan harvest chicken"],
+  },
+  {
+    from: "Codecraft Weekly <digest@codecraft.example>",
+    kind: "ok",
+    count: 4,
+    newest: 5,
+    subjects: [
+      "Codecraft Weekly #212: type-safe APIs",
+      "Codecraft Weekly #213: profiling in production",
+    ],
+  },
+  {
+    from: "Lumen Home <hello@lumenhome.example>",
+    kind: "ok",
+    count: 3,
+    newest: 9,
+    subjects: [
+      "Cozy lighting ideas for long nights",
+      "Members save 15% this weekend",
+    ],
+  },
+  {
+    from: '"Velo Supply Co." <ride@velosupply.example>',
+    kind: "ok",
+    count: 2,
+    newest: 12,
+    subjects: ["Winter riding gear checklist", "Tune-up season: book now"],
+  },
+  {
+    from: "Atlas Travel Club <club@atlastravel.example>",
+    kind: "ok",
+    count: 5,
+    newest: 6,
+    subjects: [
+      "Hidden gems: 7 cities to visit in spring",
+      "Your member perks this month",
+    ],
+  },
+  {
+    from: "Moonbeam Games <news@moonbeamgames.example>",
+    kind: "ok",
+    count: 3,
+    newest: 2,
+    subjects: ["Patch notes 2.4 are live", "Weekend double XP event"],
+  },
+  {
+    from: "Riverbend Credit Union <updates@riverbendcu.example>",
+    kind: "ok",
+    count: 2,
+    newest: 15,
+    subjects: [
+      "Your monthly financial wellness tips",
+      "Rates update for savings accounts",
+    ],
+  },
+  {
+    from: "Petal & Stem <bloom@petalandstem.example>",
+    kind: "ok",
+    count: 3,
+    newest: 7,
+    subjects: [
+      "Fresh bouquets for the weekend",
+      "Free delivery on orders over $40",
+    ],
+  },
+  {
+    from: "Urban Threads <style@urbanthreads.example>",
+    kind: "fail-mailto",
+    count: 7,
+    newest: 0.6,
+    subjects: ["Last chance: end-of-season sale", "Styled for you: new looks"],
+  },
+  {
+    from: "Starlight Cinemas <tickets@starlightcinemas.example>",
+    kind: "fail-mailto",
+    count: 4,
+    newest: 3.5,
+    subjects: [
+      "Now showing: this week's premieres",
+      "Members' Tuesday: half-price tickets",
+    ],
+  },
+  {
+    from: "QuickCart <promo@quickcart.example>",
+    kind: "fail-mailto",
+    count: 6,
+    newest: 1,
+    subjects: ["Your cart misses you", "Free shipping ends at midnight"],
+  },
+  {
+    from: "Nimbus Cloud Storage <news@nimbuscloud.example>",
+    kind: "fail-manual",
+    count: 2,
+    newest: 10,
+    subjects: [
+      "Product update: faster sync",
+      "Your storage report for October",
+    ],
+  },
+  {
+    from: "Orbit Mobile <offers@orbitmobile.example>",
+    kind: "redirect",
+    count: 3,
+    newest: 4.5,
+    subjects: [
+      "Upgrade offer: new phones from $0 down",
+      "Bring a friend, get a month free",
+    ],
+  },
+  {
+    from: "Maple Street Bakery <hello@maplestreetbakery.example>",
+    kind: "mailto",
+    count: 3,
+    newest: 2.2,
+    subjects: ["Fresh sourdough every Friday", "Holiday pre-orders are open"],
+  },
+  {
+    from: "The Indie Dev Digest <editor@indiedevdigest.example>",
+    kind: "mailto",
+    count: 2,
+    newest: 8,
+    subjects: ["Issue 48: shipping solo", "Issue 49: pricing your first app"],
+  },
+  {
+    from: "Community Garden Collective <news@gardencollective.example>",
+    kind: "mailto",
+    count: 2,
+    newest: 11,
+    subjects: ["Volunteer day this Saturday", "Seed swap recap"],
+  },
+  {
+    from: "Old Town Hardware <store@oldtownhardware.example>",
+    kind: "mailto",
+    count: 1,
+    newest: 20,
+    subjects: ["Snow shovels are back in stock"],
+  },
+  {
+    from: "Sunset Wine Club <cellar@sunsetwineclub.example>",
+    kind: "http",
+    count: 3,
+    newest: 5.5,
+    subjects: ["Your November tasting notes", "Members-only: library vintages"],
+  },
+  {
+    from: "Retro Arcade Monthly <mail@retroarcade.example>",
+    kind: "http",
+    count: 1,
+    newest: 18,
+    subjects: ["High scores of the month"],
+  },
+  {
+    from: "Bargain Basement <deals@bargainbasement.example>",
+    kind: "http",
+    count: 10,
+    newest: 0.3,
+    subjects: [
+      "Clearance: up to 70% off",
+      "Doorbusters start now",
+      "Today only: buy one, get one",
+    ],
+  },
+  {
+    from: "Peak Performance Coaching <coach@peakcoaching.example>",
+    kind: "http",
+    count: 2,
+    newest: 13,
+    subjects: [
+      "Free webinar: build better habits",
+      "Your 5-minute morning routine",
+    ],
+  },
+  {
+    from: "Coastal Living Magazine <subscriptions@coastalliving.example>",
+    kind: "dkim-fail",
+    count: 4,
+    newest: 6.5,
+    subjects: [
+      "Subscriber exclusive: beach house tours",
+      "Renew now and save 40%",
+    ],
+  },
+  {
+    from: "FreshMeal Kits <hello@freshmealkits.example>",
+    kind: "dkim-fail",
+    count: 5,
+    newest: 1.8,
+    subjects: ["Your next box ships Tuesday", "New on the menu: miso salmon"],
+  },
 ];
 
-const domainOf = (from: string) => from.slice(from.lastIndexOf("@") + 1).replace(/>$/, "");
+const domainOf = (from: string) =>
+  from.slice(from.lastIndexOf("@") + 1).replace(/>$/, "");
 
-function listUnsubscribe(kind: Kind, base: string, id: string, domain: string): string {
+function listUnsubscribe(
+  kind: Kind,
+  base: string,
+  id: string,
+  domain: string,
+): string {
   const fake = (path: string) => `<${base}/__fake/unsub/${path}/${id}>`;
   const mailto = `<mailto:unsubscribe@${domain}?subject=unsubscribe>`;
   switch (kind) {
@@ -78,7 +328,10 @@ function listUnsubscribe(kind: Kind, base: string, id: string, domain: string): 
 }
 
 /** A fictional mailbox (31 senders after scanning) that exercises every method, fallback and exclusion. */
-export function createDemoMailbox(opts: { now: number; fakeBaseUrl: string }): FakeMessage[] {
+export function createDemoMailbox(opts: {
+  now: number;
+  fakeBaseUrl: string;
+}): FakeMessage[] {
   const messages: FakeMessage[] = [];
   SENDERS.forEach((s, n) => {
     const domain = domainOf(s.from);
@@ -99,8 +352,25 @@ export function createDemoMailbox(opts: { now: number; fakeBaseUrl: string }): F
   });
   // Both carry a usable header, but neither is in the scan: Spam is excluded, and 45 days is outside the window.
   messages.push(
-    fakeMessage({ id: "demo-spam", from: "Prize Desk <winner@prize-alerts.example>", subject: "Congratulations, you have been selected!", daysAgo: 2, labels: ["SPAM"] }, opts.now),
-    fakeMessage({ id: "demo-old", from: "Seasonal Sale Co <sale@seasonalsale.example>", subject: "Summer clearance ends tonight", daysAgo: 45 }, opts.now),
+    fakeMessage(
+      {
+        id: "demo-spam",
+        from: "Prize Desk <winner@prize-alerts.example>",
+        subject: "Congratulations, you have been selected!",
+        daysAgo: 2,
+        labels: ["SPAM"],
+      },
+      opts.now,
+    ),
+    fakeMessage(
+      {
+        id: "demo-old",
+        from: "Seasonal Sale Co <sale@seasonalsale.example>",
+        subject: "Summer clearance ends tonight",
+        daysAgo: 45,
+      },
+      opts.now,
+    ),
   );
   return messages;
 }
@@ -110,7 +380,10 @@ export function fakeEndpointsRouter(): Router {
   const router = Router();
   router.post("/unsub/ok/:id", (_req, res) => void res.sendStatus(200));
   router.post("/unsub/fail/:id", (_req, res) => void res.sendStatus(500));
-  router.post("/unsub/redirect/:id", (_req, res) => void res.redirect(302, "/"));
+  router.post(
+    "/unsub/redirect/:id",
+    (_req, res) => void res.redirect(302, "/"),
+  );
   return router;
 }
 
@@ -133,7 +406,13 @@ export function demoOneClick(port: number): {
   const httpsPrefix = `${demoBaseUrl(port)}/__fake/`;
   const httpPrefix = `http://127.0.0.1:${port}/__fake/`;
   return {
-    checkUrl: (url) => checkOneClickUrl(url, { allowPrefixes: [httpsPrefix, httpPrefix] }),
-    postOneClick: (url) => postOneClick(url.startsWith(httpsPrefix) ? httpPrefix + url.slice(httpsPrefix.length) : url),
+    checkUrl: (url) =>
+      checkOneClickUrl(url, { allowPrefixes: [httpsPrefix, httpPrefix] }),
+    postOneClick: (url) =>
+      postOneClick(
+        url.startsWith(httpsPrefix)
+          ? httpPrefix + url.slice(httpsPrefix.length)
+          : url,
+      ),
   };
 }

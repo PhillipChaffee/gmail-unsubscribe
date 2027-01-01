@@ -27,7 +27,9 @@ function StatusContent({ sub, pending, onManualDone }: StatusCellProps) {
     case "still-sending":
       return <>⚠ Still sending</>;
     case "failed": {
-      const text = sub.lastAttempt?.detail ? `❌ Failed: ${sub.lastAttempt.detail}` : "❌ Failed";
+      const text = sub.lastAttempt?.detail
+        ? `❌ Failed: ${sub.lastAttempt.detail}`
+        : "❌ Failed";
       return (
         <span className="status-detail" title={text}>
           {text}
@@ -40,11 +42,22 @@ function StatusContent({ sub, pending, onManualDone }: StatusCellProps) {
         <>
           <span>↗ Manual</span>
           {url && (
-            <a className="button button-small" data-testid="manual-open" href={url} target="_blank" rel="noopener noreferrer">
+            <a
+              className="button button-small"
+              data-testid="manual-open"
+              href={url}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
               Open
             </a>
           )}
-          <button type="button" className="button-small" data-testid="manual-done" onClick={() => onManualDone(sub.sender)}>
+          <button
+            type="button"
+            className="button-small"
+            data-testid="manual-done"
+            onClick={() => onManualDone(sub.sender)}
+          >
             Mark done
           </button>
         </>

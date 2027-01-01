@@ -15,7 +15,14 @@ export class TokenStore {
   save(c: Credentials): Promise<void> {
     return this.enqueue(async () => {
       const existing = (await this.load()) ?? {};
-      await writeJsonAtomic(this.filePath, { ...existing, ...Object.fromEntries(Object.entries(c).filter(([, v]) => v != null)) }, { mode: 0o600 });
+      await writeJsonAtomic(
+        this.filePath,
+        {
+          ...existing,
+          ...Object.fromEntries(Object.entries(c).filter(([, v]) => v != null)),
+        },
+        { mode: 0o600 },
+      );
     });
   }
 

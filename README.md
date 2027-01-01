@@ -39,6 +39,7 @@ machine and talks only to Google and to the unsubscribe endpoints found in your 
    ```
 
    If you change `PORT`, use that port here too.
+
 7. Copy the client ID and client secret.
 
 The app requests one scope, `https://www.googleapis.com/auth/gmail.modify`. It covers reading,
@@ -62,10 +63,10 @@ Optional: `DATA_DIR` (default `.data`) and `FAKE_GMAIL=1` (demo mode).
 
 ## Run
 
-| Command | What it does |
-| --- | --- |
-| `npm run dev` | Development server with file watching and hot reload. |
-| `npm start` | Builds the UI, then runs the server without watching. |
+| Command        | What it does                                             |
+| -------------- | -------------------------------------------------------- |
+| `npm run dev`  | Development server with file watching and hot reload.    |
+| `npm start`    | Builds the UI, then runs the server without watching.    |
 | `npm run demo` | Demo mode with a fake mailbox. No Google account needed. |
 
 In demo mode, the one sender whose one-click fails and has no email fallback (Nimbus Cloud
@@ -103,6 +104,7 @@ The scan searches `unsubscribe newer_than:30d`, fetches only headers, and parses
 
   If the gate fails, the sender is demoted to the next method. This stops the app from POSTing to
   URLs in mail whose unsubscribe headers could be forged.
+
 - **Email** (`mailto:`): the app sends the unsubscribe message from your account through Gmail. It
   stays in your Sent folder. Only a `mailto:` with exactly one plain address is used; a list of
   recipients is rejected, so a sender can't make your account mail anyone else.

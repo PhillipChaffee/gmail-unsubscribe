@@ -1,6 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { statusFromResult } from "../shared/status";
-import type { CleanupMode, HistoryEntry, Job, SenderResult, StatusResponse, Subscription } from "../shared/types";
+import type {
+  CleanupMode,
+  HistoryEntry,
+  Job,
+  SenderResult,
+  StatusResponse,
+  Subscription,
+} from "../shared/types";
 import { ApiError, api, pollJob } from "./api";
 import { ConfirmDialog } from "./components/ConfirmDialog";
 import { Header } from "./components/Header";
@@ -11,22 +18,31 @@ import { SubscriptionTable } from "./components/SubscriptionTable";
 
 const NONE: ReadonlySet<string> = new Set();
 
-const ENTRY_OUTCOME: Record<SenderResult["outcome"], HistoryEntry["outcome"]> = {
-  unsubscribed: "unsubscribed",
-  manual: "manual-pending",
-  failed: "failed",
-};
+const ENTRY_OUTCOME: Record<SenderResult["outcome"], HistoryEntry["outcome"]> =
+  {
+    unsubscribed: "unsubscribed",
+    manual: "manual-pending",
+    failed: "failed",
+  };
 
 /**
  * Rows after senders finished, matching what the server records (§8 steps 2 and 4): the new status, and
  * the attempt the Status cell reads its failure reason and manual link from.
  */
-function applyResults(rows: Subscription[], results: SenderResult[], at: number): Subscription[] {
+function applyResults(
+  rows: Subscription[],
+  results: SenderResult[],
+  at: number,
+): Subscription[] {
   const bySender = new Map(results.map((r) => [r.sender, r]));
   return rows.map((row) => {
     const r = bySender.get(row.sender);
     if (!r) return row;
-    const lastAttempt: HistoryEntry = { outcome: ENTRY_OUTCOME[r.outcome], at, detail: r.detail };
+    const lastAttempt: HistoryEntry = {
+      outcome: ENTRY_OUTCOME[r.outcome],
+      at,
+      detail: r.detail,
+    };
     if (r.methodUsed) lastAttempt.method = r.methodUsed;
     if (r.manualUrl) lastAttempt.manualUrl = r.manualUrl;
     return { ...row, status: statusFromResult(r), lastAttempt };
@@ -39,10 +55,12 @@ function markedDone(r: SenderResult): SenderResult {
   return { ...rest, outcome: "unsubscribed", detail: "marked done by user" };
 }
 
-const message = (err: unknown) => (err instanceof Error ? err.message : String(err));
+const message = (err: unknown) =>
+  err instanceof Error ? err.message : String(err);
 
 /** Shown when starting an unsubscribe finds another job running (409). It lasts only until that job ends. */
-const BUSY_NOTICE = "Another job is already running. Try again when it finishes.";
+const BUSY_NOTICE =
+  "Another job is already running. Try again when it finishes.";
 const withoutBusyNotice = (e: string | null) => (e === BUSY_NOTICE ? null : e);
 
 /** The app shell (§3): setup, sign-in, or the signed-in header and subscriptions table. */
@@ -73,7 +91,11 @@ export function App() {
 
   function fail(err: unknown): void {
     // The server no longer holds the scan these rows came from (it restarted): §10's notice, not a raw error.
-    if (err instanceof ApiError && err.status === 400 && err.code === "NO_SCAN") {
+    if (
+      err instanceof ApiError &&
+      err.status === 400 &&
+      err.code === "NO_SCAN"
+    ) {
       setRestarted(true);
       return;
     }
@@ -115,7 +137,13 @@ export function App() {
     }
     setRows(scan.subscriptions);
     setSkipped(scan.skipped);
-    setHiddenAtLoad(new Set(scan.subscriptions.filter((s) => s.status === "unsubscribed").map((s) => s.sender)));
+    setHiddenAtLoad(
+      new Set(
+        scan.subscriptions
+          .filter((s) => s.status === "unsubscribed")
+          .map((s) => s.sender),
+      ),
+    );
     setSelection({});
   }
 
@@ -141,12 +169,17 @@ export function App() {
       const at = Date.now();
       if (fresh.length > 0) setRows((rs) => rs && applyResults(rs, fresh, at));
       const finished = new Set(j.results.map((r) => r.sender));
-      setPending(running ? new Set(j.senders.filter((s) => !finished.has(s))) : NONE);
+      setPending(
+        running ? new Set(j.senders.filter((s) => !finished.has(s))) : NONE,
+      );
     }
     if (j.state === "error") {
       // An expired sign-in shows the reconnect screen (§10).
       if (j.error?.code === "AUTH_EXPIRED") setStatus(await api.status());
-      else setError(`${j.kind === "scan" ? "Scan" : "Unsubscribe"} failed: ${j.error?.message ?? "unknown error"}`);
+      else
+        setError(
+          `${j.kind === "scan" ? "Scan" : "Unsubscribe"} failed: ${j.error?.message ?? "unknown error"}`,
+        );
     } else if (j.state === "done") {
       if (j.kind === "scan") {
         await loadScan();
@@ -171,7 +204,10 @@ export function App() {
   }
 
   /** Runs the confirmed unsubscribe: its senders show "Unsubscribing…" until their results arrive (§3.5). */
-  async function startUnsubscribe(subs: Subscription[], cleanup: CleanupMode): Promise<void> {
+  async function startUnsubscribe(
+    subs: Subscription[],
+    cleanup: CleanupMode,
+  ): Promise<void> {
     setConfirming(null);
     setError(null);
     setResults(null);
@@ -191,7 +227,10 @@ export function App() {
    * The scan loads even when a job is active (the brief's step 4 reads "else if"): a resumed unsubscribe job marks
    * its senders pending on these rows, so they must be there first.
    */
-  async function enter(s: StatusResponse, cancelled: () => boolean = () => false): Promise<void> {
+  async function enter(
+    s: StatusResponse,
+    cancelled: () => boolean = () => false,
+  ): Promise<void> {
     setStatus(s);
     if (!s.configured || !s.signedIn) return;
     if (s.hasScan) await loadScan();
@@ -223,8 +262,20 @@ export function App() {
     api
       .manualDone(sender)
       .then(() => {
-        setRows((rs) => rs && rs.map((r): Subscription => (r.sender === sender ? { ...r, status: "unsubscribed" } : r)));
-        setResults((rs) => rs && rs.map((r) => (r.sender === sender && r.outcome === "manual" ? markedDone(r) : r)));
+        setRows(
+          (rs) =>
+            rs &&
+            rs.map((r): Subscription =>
+              r.sender === sender ? { ...r, status: "unsubscribed" } : r,
+            ),
+        );
+        setResults(
+          (rs) =>
+            rs &&
+            rs.map((r) =>
+              r.sender === sender && r.outcome === "manual" ? markedDone(r) : r,
+            ),
+        );
       })
       .catch(fail);
   }, []);
@@ -243,7 +294,8 @@ export function App() {
     );
   }
   if (!status.configured) return <SetupNotice />;
-  if (!status.signedIn) return <SignIn expired={status.authError === "expired"} />;
+  if (!status.signedIn)
+    return <SignIn expired={status.authError === "expired"} />;
 
   // Pending senders mean an unsubscribe job is running, even before its first poll answers.
   const busy = job !== null || pending.size > 0;
@@ -268,7 +320,13 @@ export function App() {
           {error}
         </p>
       )}
-      {results && <ResultsPanel results={results} onManualDone={onManualDone} onDismiss={() => setResults(null)} />}
+      {results && (
+        <ResultsPanel
+          results={results}
+          onManualDone={onManualDone}
+          onDismiss={() => setResults(null)}
+        />
+      )}
       {rows && (
         <>
           <div className="toolbar">
@@ -296,7 +354,11 @@ export function App() {
               data-testid="unsubscribe-button"
               disabled={visibleSelected.length === 0 || busy}
               // Only the selected rows the search still shows (Review Focus 5).
-              onClick={() => setConfirming(rows.filter((r) => visibleSelected.includes(r.sender)))}
+              onClick={() =>
+                setConfirming(
+                  rows.filter((r) => visibleSelected.includes(r.sender)),
+                )
+              }
             >
               Unsubscribe from {visibleSelected.length} selected
             </button>
@@ -318,7 +380,9 @@ export function App() {
         <ConfirmDialog
           subs={confirming}
           onCancel={() => setConfirming(null)}
-          onConfirm={(cleanup) => void startUnsubscribe(confirming, cleanup).catch(fail)}
+          onConfirm={(cleanup) =>
+            void startUnsubscribe(confirming, cleanup).catch(fail)
+          }
         />
       )}
     </div>

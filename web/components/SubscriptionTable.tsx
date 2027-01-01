@@ -30,16 +30,32 @@ export interface SubscriptionTableProps {
   onManualDone: (sender: string) => void;
 }
 
-const METHOD_LABEL: Record<Method, string> = { "one-click": "One-click", mailto: "Email", manual: "Manual" };
+const METHOD_LABEL: Record<Method, string> = {
+  "one-click": "One-click",
+  mailto: "Email",
+  manual: "Manual",
+};
 
-const collator = new Intl.Collator("en", { sensitivity: "base", numeric: true });
-const byText: SortingFn<Subscription> = (a, b, id) => collator.compare(a.getValue<string>(id), b.getValue<string>(id));
+const collator = new Intl.Collator("en", {
+  sensitivity: "base",
+  numeric: true,
+});
+const byText: SortingFn<Subscription> = (a, b, id) =>
+  collator.compare(a.getValue<string>(id), b.getValue<string>(id));
 
 /** Case-insensitive substring match on name, address or latest subject (§3.3). */
-const matchesSearch: FilterFn<Subscription> = (row, _columnId, query: string) => {
+const matchesSearch: FilterFn<Subscription> = (
+  row,
+  _columnId,
+  query: string,
+) => {
   const q = query.toLowerCase();
   const { name, sender, latestSubject } = row.original;
-  return name.toLowerCase().includes(q) || sender.toLowerCase().includes(q) || latestSubject.toLowerCase().includes(q);
+  return (
+    name.toLowerCase().includes(q) ||
+    sender.toLowerCase().includes(q) ||
+    latestSubject.toLowerCase().includes(q)
+  );
 };
 
 const SORT_ARROW = { asc: "▲", desc: "▼" } as const;
@@ -48,7 +64,9 @@ const ARIA_SORT = { asc: "ascending", desc: "descending" } as const;
 const col = createColumnHelper<Subscription>();
 
 function SelectAll({ table }: { table: Table<Subscription> }) {
-  const selectable = table.getFilteredRowModel().rows.filter((r) => r.getCanSelect());
+  const selectable = table
+    .getFilteredRowModel()
+    .rows.filter((r) => r.getCanSelect());
   const selected = selectable.filter((r) => r.getIsSelected()).length;
   const all = selected > 0 && selected === selectable.length;
   return (
@@ -83,11 +101,23 @@ function SenderCell({ sub }: { sub: Subscription }) {
 }
 
 export function SubscriptionTable(props: SubscriptionTableProps) {
-  const { rows, hiddenAtLoad, showUnsubscribed, pending, selection, onSelectionChange, globalFilter, onManualDone } = props;
-  const [sorting, setSorting] = useState<SortingState>([{ id: "count", desc: true }]);
+  const {
+    rows,
+    hiddenAtLoad,
+    showUnsubscribed,
+    pending,
+    selection,
+    onSelectionChange,
+    globalFilter,
+    onManualDone,
+  } = props;
+  const [sorting, setSorting] = useState<SortingState>([
+    { id: "count", desc: true },
+  ]);
 
   const data = useMemo(
-    () => (showUnsubscribed ? rows : rows.filter((r) => !hiddenAtLoad.has(r.sender))),
+    () =>
+      showUnsubscribed ? rows : rows.filter((r) => !hiddenAtLoad.has(r.sender)),
     [rows, hiddenAtLoad, showUnsubscribed],
   );
 
@@ -116,7 +146,11 @@ export function SubscriptionTable(props: SubscriptionTableProps) {
       col.accessor("count", { header: "Emails (30d)" }),
       col.accessor("lastReceived", {
         header: "Last received",
-        cell: ({ getValue }) => <span title={new Date(getValue()).toLocaleString()}>{formatReceived(getValue(), Date.now())}</span>,
+        cell: ({ getValue }) => (
+          <span title={new Date(getValue()).toLocaleString()}>
+            {formatReceived(getValue(), Date.now())}
+          </span>
+        ),
       }),
       col.accessor("latestSubject", {
         header: "Latest subject",
@@ -131,14 +165,23 @@ export function SubscriptionTable(props: SubscriptionTableProps) {
         id: "method",
         header: "Method",
         cell: ({ row }) => (
-          <span className={`badge badge-${row.original.method}`} data-testid="method-badge">
+          <span
+            className={`badge badge-${row.original.method}`}
+            data-testid="method-badge"
+          >
             {METHOD_LABEL[row.original.method]}
           </span>
         ),
       }),
       col.accessor("status", {
         header: "Status",
-        cell: ({ row }) => <StatusCell sub={row.original} pending={pending.has(row.id)} onManualDone={onManualDone} />,
+        cell: ({ row }) => (
+          <StatusCell
+            sub={row.original}
+            pending={pending.has(row.id)}
+            onManualDone={onManualDone}
+          />
+        ),
       }),
     ],
     [pending, onManualDone],
@@ -150,7 +193,10 @@ export function SubscriptionTable(props: SubscriptionTableProps) {
     state: { sorting, rowSelection: selection, globalFilter },
     getRowId: (r) => r.sender,
     onSortingChange: setSorting,
-    onRowSelectionChange: (updater) => onSelectionChange(typeof updater === "function" ? updater(selection) : updater),
+    onRowSelectionChange: (updater) =>
+      onSelectionChange(
+        typeof updater === "function" ? updater(selection) : updater,
+      ),
     enableRowSelection: (row) => !pending.has(row.id),
     enableSortingRemoval: false,
     globalFilterFn: matchesSearch,
@@ -165,7 +211,9 @@ export function SubscriptionTable(props: SubscriptionTableProps) {
     .getFilteredRowModel()
     .rows.filter((r) => r.getIsSelected() && r.getCanSelect())
     .map((r) => r.id);
-  const emitVisibleSelected = useEffectEvent((senders: string[]) => props.onVisibleSelectedChange(senders));
+  const emitVisibleSelected = useEffectEvent((senders: string[]) =>
+    props.onVisibleSelectedChange(senders),
+  );
   // Keyed by content, not identity: the array is rebuilt on every render.
   const visibleSelectedKey = visibleSelected.join("\n");
   useEffect(() => {
@@ -191,15 +239,29 @@ export function SubscriptionTable(props: SubscriptionTableProps) {
               {group.headers.map((header) => {
                 const { column } = header;
                 const sorted = column.getIsSorted();
-                const label = flexRender(column.columnDef.header, header.getContext());
+                const label = flexRender(
+                  column.columnDef.header,
+                  header.getContext(),
+                );
                 return (
                   <th
                     key={header.id}
                     className={`col-${column.id}`}
-                    aria-sort={column.getCanSort() ? (sorted ? ARIA_SORT[sorted] : "none") : undefined}
+                    aria-sort={
+                      column.getCanSort()
+                        ? sorted
+                          ? ARIA_SORT[sorted]
+                          : "none"
+                        : undefined
+                    }
                   >
                     {column.getCanSort() ? (
-                      <button type="button" className="sort" data-testid={`sort-${column.id}`} onClick={column.getToggleSortingHandler()}>
+                      <button
+                        type="button"
+                        className="sort"
+                        data-testid={`sort-${column.id}`}
+                        onClick={column.getToggleSortingHandler()}
+                      >
                         {label}
                         <span className="sort-arrow" aria-hidden="true">
                           {sorted ? SORT_ARROW[sorted] : ""}
@@ -216,7 +278,12 @@ export function SubscriptionTable(props: SubscriptionTableProps) {
         </thead>
         <tbody>
           {shown.map((row) => (
-            <tr key={row.id} data-testid="row" data-sender={row.id} className={row.getIsSelected() ? "selected" : undefined}>
+            <tr
+              key={row.id}
+              data-testid="row"
+              data-sender={row.id}
+              className={row.getIsSelected() ? "selected" : undefined}
+            >
               {row.getVisibleCells().map((cell) => (
                 <td key={cell.id} className={`col-${cell.column.id}`}>
                   {flexRender(cell.column.columnDef.cell, cell.getContext())}

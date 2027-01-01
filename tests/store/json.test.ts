@@ -32,7 +32,9 @@ describe("json store", () => {
     expect(await readJson(p, { ok: true })).toEqual({ ok: true });
     const files = await readdir(dir);
     expect(files).not.toContain("bad.json");
-    const corrupt = files.find((f) => f.startsWith("bad.json.corrupt-") && f.endsWith(".json"));
+    const corrupt = files.find(
+      (f) => f.startsWith("bad.json.corrupt-") && f.endsWith(".json"),
+    );
     expect(corrupt).toBeDefined();
     expect(await readFile(join(dir, corrupt!), "utf8")).toBe("{not json");
   });

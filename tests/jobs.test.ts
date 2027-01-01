@@ -6,11 +6,17 @@ import type { SenderResult } from "../shared/types";
 const deferred = () => {
   let resolve!: () => void;
   let reject!: (e: unknown) => void;
-  const promise = new Promise<void>((res, rej) => ((resolve = res), (reject = rej)));
+  const promise = new Promise<void>(
+    (res, rej) => ((resolve = res), (reject = rej)),
+  );
   return { promise, resolve, reject };
 };
 const tick = () => new Promise((r) => setImmediate(r));
-const result = (sender: string): SenderResult => ({ sender, outcome: "unsubscribed", detail: "ok" });
+const result = (sender: string): SenderResult => ({
+  sender,
+  outcome: "unsubscribed",
+  detail: "ok",
+});
 
 describe("JobRegistry", () => {
   it("start returns running job; second start while running → {ok:false, activeJobId}", () => {
@@ -29,7 +35,11 @@ describe("JobRegistry", () => {
     const reg = new JobRegistry();
     const d = deferred();
     let ctl!: JobControl;
-    const a = reg.start("unsubscribe", ["a@x.com"], (c) => ((ctl = c), d.promise));
+    const a = reg.start(
+      "unsubscribe",
+      ["a@x.com"],
+      (c) => ((ctl = c), d.promise),
+    );
     if (!a.ok) throw new Error("x");
     ctl.setProgress(1, 3);
     ctl.addResult(result("a@x.com"));
@@ -45,7 +55,11 @@ describe("JobRegistry", () => {
     const d = deferred();
     let setProgress!: JobControl["setProgress"];
     let addResult!: JobControl["addResult"];
-    const a = reg.start("scan", [], (c) => (({ setProgress, addResult } = c), d.promise));
+    const a = reg.start(
+      "scan",
+      [],
+      (c) => (({ setProgress, addResult } = c), d.promise),
+    );
     if (!a.ok) throw new Error("x");
     setProgress(2, 5);
     addResult(result("b@x.com"));
@@ -68,21 +82,31 @@ describe("JobRegistry", () => {
 
   it("AuthExpiredError → error AUTH_EXPIRED", async () => {
     const reg = new JobRegistry();
-    const a = reg.start("scan", [], async () => { throw new AuthExpiredError(); });
+    const a = reg.start("scan", [], async () => {
+      throw new AuthExpiredError();
+    });
     if (!a.ok) throw new Error("x");
     await tick();
     const j = reg.get(a.job.id)!;
     expect(j.state).toBe("error");
-    expect(j.error).toEqual({ code: "AUTH_EXPIRED", message: "Google sign-in expired" });
+    expect(j.error).toEqual({
+      code: "AUTH_EXPIRED",
+      message: "Google sign-in expired",
+    });
     expect(j.finishedAt).toBeDefined();
   });
 
   it("generic Error → INTERNAL with message", async () => {
     const reg = new JobRegistry();
-    const a = reg.start("scan", [], async () => { throw new Error("boom"); });
+    const a = reg.start("scan", [], async () => {
+      throw new Error("boom");
+    });
     if (!a.ok) throw new Error("x");
     await tick();
-    expect(reg.get(a.job.id)!.error).toEqual({ code: "INTERNAL", message: "boom" });
+    expect(reg.get(a.job.id)!.error).toEqual({
+      code: "INTERNAL",
+      message: "boom",
+    });
   });
 
   it("non-Error rejection → INTERNAL", async () => {
@@ -90,18 +114,28 @@ describe("JobRegistry", () => {
     const a = reg.start("scan", [], () => Promise.reject("str"));
     if (!a.ok) throw new Error("x");
     await tick();
-    expect(reg.get(a.job.id)!.error).toEqual({ code: "INTERNAL", message: "str" });
+    expect(reg.get(a.job.id)!.error).toEqual({
+      code: "INTERNAL",
+      message: "str",
+    });
   });
 
   it("error with numeric status → GMAIL_ERROR", async () => {
     const reg = new JobRegistry();
-    const a = reg.start("scan", [], async () => { throw Object.assign(new Error("rate"), { status: 429 }); });
+    const a = reg.start("scan", [], async () => {
+      throw Object.assign(new Error("rate"), { status: 429 });
+    });
     const b = reg.start("scan", [], async () => {});
     expect(b.ok).toBe(false);
     if (!a.ok) throw new Error("x");
     await tick();
-    expect(reg.get(a.job.id)!.error).toEqual({ code: "GMAIL_ERROR", message: "rate" });
-    const c = reg.start("scan", [], async () => { throw Object.assign(new Error("g"), { response: {} }); });
+    expect(reg.get(a.job.id)!.error).toEqual({
+      code: "GMAIL_ERROR",
+      message: "rate",
+    });
+    const c = reg.start("scan", [], async () => {
+      throw Object.assign(new Error("g"), { response: {} });
+    });
     if (!c.ok) throw new Error("x");
     await tick();
     expect(reg.get(c.job.id)!.error?.code).toBe("GMAIL_ERROR");
@@ -109,7 +143,9 @@ describe("JobRegistry", () => {
 
   it("a synchronous throw in run is captured as an error", async () => {
     const reg = new JobRegistry();
-    const a = reg.start("scan", [], () => { throw new Error("sync"); });
+    const a = reg.start("scan", [], () => {
+      throw new Error("sync");
+    });
     if (!a.ok) throw new Error("x");
     await tick();
     expect(reg.get(a.job.id)!.error?.message).toBe("sync");

@@ -19,7 +19,14 @@ import { checkOneClickUrl } from "./unsub/urlPolicy";
 
 const ROOT = fileURLToPath(new URL("..", import.meta.url));
 /** Vite's own server.fs.deny defaults, which a custom deny list replaces. */
-const VITE_DEFAULT_FS_DENY = [".env", ".env.*", "*.{crt,pem,key,p12,pfx,cer,der}", ".npmrc", ".yarnrc.yml", "**/.git/**"];
+const VITE_DEFAULT_FS_DENY = [
+  ".env",
+  ".env.*",
+  "*.{crt,pem,key,p12,pfx,cer,der}",
+  ".npmrc",
+  ".yarnrc.yml",
+  "**/.git/**",
+];
 
 try {
   process.loadEnvFile();
@@ -31,16 +38,29 @@ const paths = storePaths(config); // demo mode: <dataDir>/demo, apart from the r
 const history = await HistoryStore.open(paths.history);
 const tokens = new TokenStore(paths.tokens);
 
-type ModeDeps = Pick<AppDeps, "gmail" | "auth" | "checkUrl" | "postOneClick" | "demoReset">;
+type ModeDeps = Pick<
+  AppDeps,
+  "gmail" | "auth" | "checkUrl" | "postOneClick" | "demoReset"
+>;
 
 function demoDeps(): ModeDeps {
-  const seed = () => createDemoMailbox({ now: Date.now(), fakeBaseUrl: demoBaseUrl(config.port) });
+  const seed = () =>
+    createDemoMailbox({
+      now: Date.now(),
+      fakeBaseUrl: demoBaseUrl(config.port),
+    });
   const gmail = new FakeGmailClient({ messages: seed() });
-  return { gmail, ...demoOneClick(config.port), demoReset: async () => gmail.reset(seed()) };
+  return {
+    gmail,
+    ...demoOneClick(config.port),
+    demoReset: async () => gmail.reset(seed()),
+  };
 }
 
 const notConfigured = async (): Promise<never> => {
-  throw new Error("Google OAuth is not configured: set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET");
+  throw new Error(
+    "Google OAuth is not configured: set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET",
+  );
 };
 const unconfiguredGmail: GmailClient = {
   getProfileEmail: notConfigured,
@@ -52,15 +72,30 @@ const unconfiguredGmail: GmailClient = {
 };
 
 async function googleDeps(): Promise<ModeDeps> {
-  const oneClick = { checkUrl: (url: string) => checkOneClickUrl(url), postOneClick: (url: string) => postOneClick(url) };
+  const oneClick = {
+    checkUrl: (url: string) => checkOneClickUrl(url),
+    postOneClick: (url: string) => postOneClick(url),
+  };
   const { clientId, clientSecret, redirectUri } = config;
-  if (!clientId || !clientSecret) return { ...oneClick, gmail: unconfiguredGmail };
+  if (!clientId || !clientSecret)
+    return { ...oneClick, gmail: unconfiguredGmail };
   const auth = new GoogleAuth({ clientId, clientSecret, redirectUri, tokens });
   await auth.init();
-  return { ...oneClick, auth, gmail: new GoogleGmailClient(gmailApi({ version: "v1", auth: auth.client })) };
+  return {
+    ...oneClick,
+    auth,
+    gmail: new GoogleGmailClient(
+      gmailApi({ version: "v1", auth: auth.client }),
+    ),
+  };
 }
 
-const app = createApp({ config, history, jobs: new JobRegistry(), ...(config.demo ? demoDeps() : await googleDeps()) });
+const app = createApp({
+  config,
+  history,
+  jobs: new JobRegistry(),
+  ...(config.demo ? demoDeps() : await googleDeps()),
+});
 const server = http.createServer(app);
 
 if (config.prod) {
@@ -89,8 +124,17 @@ if (config.prod) {
       cors: false,
       fs: {
         strict: true,
-        allow: [join(ROOT, "web"), join(ROOT, "shared"), join(ROOT, "node_modules")],
-        deny: [...VITE_DEFAULT_FS_DENY, `${config.dataDir.replaceAll("\\", "/")}/**`, "**/.data/**", "**/.data-*/**"],
+        allow: [
+          join(ROOT, "web"),
+          join(ROOT, "shared"),
+          join(ROOT, "node_modules"),
+        ],
+        deny: [
+          ...VITE_DEFAULT_FS_DENY,
+          `${config.dataDir.replaceAll("\\", "/")}/**`,
+          "**/.data/**",
+          "**/.data-*/**",
+        ],
       },
     },
     appType: "spa",
@@ -100,9 +144,13 @@ if (config.prod) {
 
 server.on("error", (err: NodeJS.ErrnoException) => {
   if (err.code !== "EADDRINUSE") throw err;
-  console.error(`Port ${config.port} is in use. Try PORT=${config.port + 1} npm run dev (and update the OAuth redirect URI).`);
+  console.error(
+    `Port ${config.port} is in use. Try PORT=${config.port + 1} npm run dev (and update the OAuth redirect URI).`,
+  );
   process.exit(1);
 });
 server.listen(config.port, config.host, () => {
-  console.log(`Gmail Bulk Unsubscribe running at http://127.0.0.1:${config.port}${config.demo ? " (demo mode)" : ""}`);
+  console.log(
+    `Gmail Bulk Unsubscribe running at http://127.0.0.1:${config.port}${config.demo ? " (demo mode)" : ""}`,
+  );
 });

@@ -1,8 +1,18 @@
 import express from "express";
 import type { ErrorRequestHandler, RequestHandler, Response } from "express";
 import { statusFromResult } from "../shared/status";
-import type { CleanupMode, HistoryEntry, ScanResult, StatusResponse, Subscription } from "../shared/types";
-import { InvalidStateError, TokenExchangeError, type GoogleAuth } from "./auth/google";
+import type {
+  CleanupMode,
+  HistoryEntry,
+  ScanResult,
+  StatusResponse,
+  Subscription,
+} from "../shared/types";
+import {
+  InvalidStateError,
+  TokenExchangeError,
+  type GoogleAuth,
+} from "./auth/google";
 import type { AppConfig } from "./config";
 import { fakeEndpointsRouter } from "./demo";
 import { AuthExpiredError, type GmailClient } from "./gmail/types";
@@ -34,12 +44,18 @@ interface AppState {
 }
 
 const DEMO_EMAIL = "demo@example.com";
-const CLEANUP_MODES: readonly string[] = ["leave", "archive", "trash"] satisfies CleanupMode[];
-const BAD_STATE_PAGE = 'Sign-in link expired or invalid. <a href="/">Try again</a>';
+const CLEANUP_MODES: readonly string[] = [
+  "leave",
+  "archive",
+  "trash",
+] satisfies CleanupMode[];
+const BAD_STATE_PAGE =
+  'Sign-in link expired or invalid. <a href="/">Try again</a>';
 const MAX_REASON = 200;
 const GOOGLE_ERROR_CODE = /^[a-z_]{1,64}$/;
 
-const isCleanupMode = (v: unknown): v is CleanupMode => typeof v === "string" && CLEANUP_MODES.includes(v);
+const isCleanupMode = (v: unknown): v is CleanupMode =>
+  typeof v === "string" && CLEANUP_MODES.includes(v);
 
 /**
  * Thrown into a job whose session ended (sign-in, logout, demo reset). It is an AuthExpiredError, so the
@@ -53,9 +69,19 @@ class SessionEndedError extends AuthExpiredError {
 }
 
 /** Validates an unsubscribe body against the scan; duplicate senders are run once. */
-function parseUnsubscribe(body: unknown, scan: ScanResult): { subs: Subscription[]; cleanup: CleanupMode } | { error: string } {
-  const { senders, cleanup } = (body ?? {}) as { senders?: unknown; cleanup?: unknown };
-  if (!Array.isArray(senders) || senders.length === 0 || !senders.every((s): s is string => typeof s === "string")) {
+function parseUnsubscribe(
+  body: unknown,
+  scan: ScanResult,
+): { subs: Subscription[]; cleanup: CleanupMode } | { error: string } {
+  const { senders, cleanup } = (body ?? {}) as {
+    senders?: unknown;
+    cleanup?: unknown;
+  };
+  if (
+    !Array.isArray(senders) ||
+    senders.length === 0 ||
+    !senders.every((s): s is string => typeof s === "string")
+  ) {
     return { error: "INVALID_SENDERS" };
   }
   if (!isCleanupMode(cleanup)) return { error: "INVALID_CLEANUP" };
@@ -70,17 +96,32 @@ function parseUnsubscribe(body: unknown, scan: ScanResult): { subs: Subscription
 }
 
 const escapeHtml = (s: string) =>
-  s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
+  s.replace(
+    /[&<>"']/g,
+    (c) =>
+      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[
+        c
+      ]!,
+  );
 
 /** The page the browser lands on when sign-in didn't complete; `message` is escaped. */
-function sendSignInProblem(res: Response, status: number, message: string): void {
+function sendSignInProblem(
+  res: Response,
+  status: number,
+  message: string,
+): void {
   res
     .status(status)
     .type("html")
-    .send(`${escapeHtml(message)} <a href="/api/auth/login">Try again</a> · <a href="/">Back to the app</a>`);
+    .send(
+      `${escapeHtml(message)} <a href="/api/auth/login">Try again</a> · <a href="/">Back to the app</a>`,
+    );
 }
 
-function sendJobStart(res: Response, started: ReturnType<JobRegistry["start"]>): void {
+function sendJobStart(
+  res: Response,
+  started: ReturnType<JobRegistry["start"]>,
+): void {
   if (started.ok) res.status(202).json({ jobId: started.job.id });
   else res.status(409).json({ activeJobId: started.activeJobId });
 }
@@ -121,7 +162,8 @@ export function createApp(deps: AppDeps): express.Express {
       gmail: {
         getProfileEmail: (...a) => live(() => gmail.getProfileEmail(...a)),
         listMessageIds: (...a) => live(() => gmail.listMessageIds(...a)),
-        getMessageMetadata: (...a) => live(() => gmail.getMessageMetadata(...a)),
+        getMessageMetadata: (...a) =>
+          live(() => gmail.getMessageMetadata(...a)),
         sendRaw: (...a) => live(() => gmail.sendRaw(...a)),
         archive: (...a) => live(() => gmail.archive(...a)),
         trash: (...a) => live(() => gmail.trash(...a)),
@@ -152,7 +194,8 @@ export function createApp(deps: AppDeps): express.Express {
       try {
         await body(ctl);
       } catch (err) {
-        if (err instanceof AuthExpiredError && s === state) await auth?.markExpired();
+        if (err instanceof AuthExpiredError && s === state)
+          await auth?.markExpired();
         throw err;
       }
     };
@@ -163,7 +206,11 @@ export function createApp(deps: AppDeps): express.Express {
       return (s.email ??= await gmail.getProfileEmail());
     } catch (err) {
       if (err instanceof AuthExpiredError) await auth?.markExpired();
-      else console.warn("Could not read the Gmail profile:", err instanceof Error ? err.message : err);
+      else
+        console.warn(
+          "Could not read the Gmail profile:",
+          err instanceof Error ? err.message : err,
+        );
       return undefined;
     }
   }
@@ -188,8 +235,17 @@ export function createApp(deps: AppDeps): express.Express {
   app.use("/api", csrfGuard(config.port), express.json({ limit: "100kb" }));
 
   app.get("/api/status", async (_req, res) => {
-    const email = config.demo ? DEMO_EMAIL : isSignedIn() ? await profileEmail(state) : undefined;
-    const body: StatusResponse = { configured: config.configured, demo: config.demo, signedIn: isSignedIn(), hasScan: state.scan !== undefined };
+    const email = config.demo
+      ? DEMO_EMAIL
+      : isSignedIn()
+        ? await profileEmail(state)
+        : undefined;
+    const body: StatusResponse = {
+      configured: config.configured,
+      demo: config.demo,
+      signedIn: isSignedIn(),
+      hasScan: state.scan !== undefined,
+    };
     if (email) body.email = email;
     if (auth?.authError) body.authError = auth.authError;
     const active = jobs.active;
@@ -207,23 +263,40 @@ export function createApp(deps: AppDeps): express.Express {
     const { code, state: oauthState, error } = req.query;
     // Google redirects with ?error= when the user cancels (access_denied) or the request was refused.
     if (error !== undefined) {
-      if (error === "access_denied") return void sendSignInProblem(res, 400, "Sign-in was cancelled.");
+      if (error === "access_denied")
+        return void sendSignInProblem(res, 400, "Sign-in was cancelled.");
       // The query is attacker-reachable (no state needed here): show and log only a Google-style error
       // code, so another site can't put its own words on this origin or inject lines into the terminal.
-      const reason = typeof error === "string" && GOOGLE_ERROR_CODE.test(error) ? error : "unknown error";
+      const reason =
+        typeof error === "string" && GOOGLE_ERROR_CODE.test(error)
+          ? error
+          : "unknown error";
       console.warn(`Google sign-in failed: ${reason}`);
       return void sendSignInProblem(res, 400, `Sign-in failed: ${reason}`);
     }
     try {
-      await auth.handleCallback(typeof code === "string" ? code : undefined, typeof oauthState === "string" ? oauthState : undefined);
+      await auth.handleCallback(
+        typeof code === "string" ? code : undefined,
+        typeof oauthState === "string" ? oauthState : undefined,
+      );
     } catch (err) {
-      if (err instanceof InvalidStateError) return void res.status(400).type("html").send(BAD_STATE_PAGE);
+      if (err instanceof InvalidStateError)
+        return void res.status(400).type("html").send(BAD_STATE_PAGE);
       // A rejected code exchange is most often a wrong GOOGLE_CLIENT_SECRET; say so in the tab and the terminal.
       // Only the reason is logged: never the error object, whose request config holds the code.
       const exchange = err instanceof TokenExchangeError;
-      const reason = exchange ? err.reason : (err instanceof Error ? err.message : String(err)).slice(0, MAX_REASON);
+      const reason = exchange
+        ? err.reason
+        : (err instanceof Error ? err.message : String(err)).slice(
+            0,
+            MAX_REASON,
+          );
       console.warn(`Google sign-in failed: ${reason}`);
-      return void sendSignInProblem(res, exchange ? 502 : 500, `Sign-in failed: ${reason}`);
+      return void sendSignInProblem(
+        res,
+        exchange ? 502 : 500,
+        `Sign-in failed: ${reason}`,
+      );
     }
     // A new sign-in, possibly as another Google account, starts a new session like logout does: the
     // old account's scan rows must not be unsubscribed (or cleaned up) against the new mailbox.
@@ -242,7 +315,12 @@ export function createApp(deps: AppDeps): express.Express {
     const s = state;
     const { gmail: sessionGmail } = sessionDeps(s);
     const run = forSession(s, async (ctl) => {
-      s.scan = await scanMailbox({ gmail: sessionGmail, history, now, onProgress: ctl.setProgress });
+      s.scan = await scanMailbox({
+        gmail: sessionGmail,
+        history,
+        now,
+        onProgress: ctl.setProgress,
+      });
     });
     sendJobStart(res, jobs.start("scan", [], run));
   });
@@ -274,16 +352,32 @@ export function createApp(deps: AppDeps): express.Express {
         ctl.setProgress(++done, subs.length);
       });
     });
-    sendJobStart(res, jobs.start("unsubscribe", subs.map((sub) => sub.sender), run));
+    sendJobStart(
+      res,
+      jobs.start(
+        "unsubscribe",
+        subs.map((sub) => sub.sender),
+        run,
+      ),
+    );
   });
 
   app.post("/api/manual-done", requireSignedIn, async (req, res) => {
     const scan = state.scan;
     if (!scan) return void res.status(400).json({ error: "NO_SCAN" });
-    const sender: unknown = (req.body as { sender?: unknown } | undefined)?.sender;
-    const row = typeof sender === "string" ? scan.subscriptions.find((s) => s.sender === sender) : undefined;
+    const sender: unknown = (req.body as { sender?: unknown } | undefined)
+      ?.sender;
+    const row =
+      typeof sender === "string"
+        ? scan.subscriptions.find((s) => s.sender === sender)
+        : undefined;
     if (!row) return void res.status(400).json({ error: "UNKNOWN_SENDER" });
-    const entry: HistoryEntry = { outcome: "manual-done", method: "manual", at: now(), detail: "marked done by user" };
+    const entry: HistoryEntry = {
+      outcome: "manual-done",
+      method: "manual",
+      at: now(),
+      detail: "marked done by user",
+    };
     const manualUrl = history.get(row.sender)?.manualUrl ?? row.targets.webUrl;
     if (manualUrl) entry.manualUrl = manualUrl;
     await history.set(row.sender, entry);
@@ -299,12 +393,16 @@ export function createApp(deps: AppDeps): express.Express {
   });
 
   // Unknown API paths must not fall through to the SPA that index.ts mounts next.
-  app.use("/api", (_req, res) => void res.status(404).json({ error: "NOT_FOUND" }));
+  app.use(
+    "/api",
+    (_req, res) => void res.status(404).json({ error: "NOT_FOUND" }),
+  );
 
   const onError: ErrorRequestHandler = (err: unknown, _req, res, next) => {
     if (res.headersSent) return next(err);
     const status = (err as { status?: unknown } | null)?.status;
-    if (typeof status === "number" && status >= 400 && status < 500) return void res.status(status).json({ error: "BAD_REQUEST" });
+    if (typeof status === "number" && status >= 400 && status < 500)
+      return void res.status(status).json({ error: "BAD_REQUEST" });
     console.error(err);
     res.status(500).json({ error: "INTERNAL" });
   };

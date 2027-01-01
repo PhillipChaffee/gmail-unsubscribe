@@ -15,13 +15,20 @@ function stub() {
   };
   const getProfile = vi.fn();
   const api = { users: { messages, getProfile } } as unknown as gmail_v1.Gmail;
-  return { api, messages, getProfile, client: new GoogleGmailClient(api, { retry: noSleep }) };
+  return {
+    api,
+    messages,
+    getProfile,
+    client: new GoogleGmailClient(api, { retry: noSleep }),
+  };
 }
 
 describe("GoogleGmailClient", () => {
   it("getProfileEmail returns emailAddress", async () => {
     const s = stub();
-    s.getProfile.mockResolvedValue({ data: { emailAddress: "me@example.com" } });
+    s.getProfile.mockResolvedValue({
+      data: { emailAddress: "me@example.com" },
+    });
     await expect(s.client.getProfileEmail()).resolves.toBe("me@example.com");
     expect(s.getProfile).toHaveBeenCalledWith({ userId: "me" });
   });
@@ -29,13 +36,32 @@ describe("GoogleGmailClient", () => {
   it("listMessageIds follows nextPageToken across 3 pages and concatenates ids", async () => {
     const s = stub();
     s.messages.list
-      .mockResolvedValueOnce({ data: { messages: [{ id: "a" }, { id: "b" }], nextPageToken: "t1" } })
-      .mockResolvedValueOnce({ data: { messages: [{ id: "c" }], nextPageToken: "t2" } })
+      .mockResolvedValueOnce({
+        data: { messages: [{ id: "a" }, { id: "b" }], nextPageToken: "t1" },
+      })
+      .mockResolvedValueOnce({
+        data: { messages: [{ id: "c" }], nextPageToken: "t2" },
+      })
       .mockResolvedValueOnce({ data: { messages: [{ id: "d" }] } });
-    await expect(s.client.listMessageIds("q")).resolves.toEqual(["a", "b", "c", "d"]);
+    await expect(s.client.listMessageIds("q")).resolves.toEqual([
+      "a",
+      "b",
+      "c",
+      "d",
+    ]);
     expect(s.messages.list).toHaveBeenCalledTimes(3);
-    expect(s.messages.list).toHaveBeenNthCalledWith(1, { userId: "me", q: "q", maxResults: 500, pageToken: undefined });
-    expect(s.messages.list).toHaveBeenNthCalledWith(3, { userId: "me", q: "q", maxResults: 500, pageToken: "t2" });
+    expect(s.messages.list).toHaveBeenNthCalledWith(1, {
+      userId: "me",
+      q: "q",
+      maxResults: 500,
+      pageToken: undefined,
+    });
+    expect(s.messages.list).toHaveBeenNthCalledWith(3, {
+      userId: "me",
+      q: "q",
+      maxResults: 500,
+      pageToken: "t2",
+    });
   });
 
   it("listMessageIds handles an empty result", async () => {
@@ -70,7 +96,11 @@ describe("GoogleGmailClient", () => {
     expect(meta).toEqual({
       id: "m1",
       internalDate: 1700000000000,
-      headers: { from: ["A <a@x.com>"], "dkim-signature": ["first", "second"], subject: ["Hi"] },
+      headers: {
+        from: ["A <a@x.com>"],
+        "dkim-signature": ["first", "second"],
+        subject: ["Hi"],
+      },
     });
   });
 
@@ -89,7 +119,9 @@ describe("GoogleGmailClient", () => {
     const ids = Array.from({ length: 2500 }, (_, i) => `id${i}`);
     await s.client.archive(ids);
     const calls = s.messages.batchModify.mock.calls.map((c) => c[0]);
-    expect(calls.map((c) => c.requestBody.ids.length)).toEqual([1000, 1000, 500]);
+    expect(calls.map((c) => c.requestBody.ids.length)).toEqual([
+      1000, 1000, 500,
+    ]);
     for (const c of calls) {
       expect(c.userId).toBe("me");
       expect(c.requestBody.removeLabelIds).toEqual(["INBOX"]);
@@ -124,30 +156,47 @@ describe("GoogleGmailClient", () => {
 
   it("the trash summary names at most 5 failed ids", async () => {
     const s = stub();
-    s.messages.trash.mockRejectedValue(Object.assign(new Error("nope"), { status: 404 }));
+    s.messages.trash.mockRejectedValue(
+      Object.assign(new Error("nope"), { status: 404 }),
+    );
     const ids = Array.from({ length: 40 }, (_, i) => `id${i}`);
-    await expect(s.client.trash(ids)).rejects.toThrow("Failed to trash 40 of 40 messages: id0, id1, id2, id3, id4 and 35 more");
+    await expect(s.client.trash(ids)).rejects.toThrow(
+      "Failed to trash 40 of 40 messages: id0, id1, id2, id3, id4 and 35 more",
+    );
   });
 
   it("trash stops sending requests after the first AuthExpiredError", async () => {
     const s = stub();
-    const client = new GoogleGmailClient(s.api, { retry: noSleep, trashConcurrency: 1 });
+    const client = new GoogleGmailClient(s.api, {
+      retry: noSleep,
+      trashConcurrency: 1,
+    });
     s.messages.trash.mockImplementation(async ({ id }: { id: string }) => {
       if (id === "b") throw Object.assign(new Error("unauth"), { status: 401 });
       return { data: {} };
     });
-    await expect(client.trash(["a", "b", "c", "d"])).rejects.toBeInstanceOf(AuthExpiredError);
+    await expect(client.trash(["a", "b", "c", "d"])).rejects.toBeInstanceOf(
+      AuthExpiredError,
+    );
     expect(s.messages.trash.mock.calls.map((c) => c[0].id)).toEqual(["a", "b"]);
   });
 
   it("invalid_grant from the API surfaces as AuthExpiredError", async () => {
     const s = stub();
     s.getProfile.mockRejectedValue(
-      Object.assign(new Error("invalid_grant"), { response: { status: 400, data: { error: "invalid_grant" } } }),
+      Object.assign(new Error("invalid_grant"), {
+        response: { status: 400, data: { error: "invalid_grant" } },
+      }),
     );
-    await expect(s.client.getProfileEmail()).rejects.toBeInstanceOf(AuthExpiredError);
-    s.messages.get.mockRejectedValue(Object.assign(new Error("unauth"), { status: 401 }));
-    await expect(s.client.getMessageMetadata("x")).rejects.toBeInstanceOf(AuthExpiredError);
+    await expect(s.client.getProfileEmail()).rejects.toBeInstanceOf(
+      AuthExpiredError,
+    );
+    s.messages.get.mockRejectedValue(
+      Object.assign(new Error("unauth"), { status: 401 }),
+    );
+    await expect(s.client.getMessageMetadata("x")).rejects.toBeInstanceOf(
+      AuthExpiredError,
+    );
     expect(s.messages.get).toHaveBeenCalledTimes(1);
   });
 });
