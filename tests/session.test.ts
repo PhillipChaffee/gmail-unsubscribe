@@ -49,6 +49,33 @@ describe("a scan still running at a new sign-in", () => {
   });
 });
 
+describe("an email lookup still running at a new sign-in", () => {
+  it("can't sign the new session out when it fails as expired", async () => {
+    const t = await setupGoogle();
+    t.signIn();
+    vi.spyOn(t.auth, "handleCallback").mockImplementation(() => {
+      t.signIn("r2");
+      return Promise.resolve();
+    });
+    const lookup = deferred<string>();
+    const getEmail = vi
+      .spyOn(t.gmail, "getProfileEmail")
+      .mockImplementationOnce(() => lookup.promise);
+
+    const oldStatus = t.status();
+    await vi.waitFor(() => {
+      expect(getEmail).toHaveBeenCalledTimes(1);
+    });
+    await t.get("/api/auth/callback?code=c2&state=s2");
+    lookup.reject(new AuthExpiredError());
+    await oldStatus;
+
+    const status = await t.status();
+    expect(status.signedIn).toBe(true);
+    expect(status.authError).toBeUndefined();
+  });
+});
+
 describe("a scan still running at logout", () => {
   it("a scan still running at logout neither restores its result nor marks the sign-in expired", async () => {
     const t = await setupGoogle();

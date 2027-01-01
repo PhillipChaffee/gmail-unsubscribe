@@ -1,6 +1,8 @@
+import { Agent, fetch, FormData } from "undici";
 import { ONE_CLICK_TIMEOUT_MS, USER_AGENT } from "../constants";
 import { AuthExpiredError, type GmailClient } from "../gmail/types";
 import { parseMailto } from "../scan/headers";
+import { publicLookup } from "./urlPolicy";
 
 export interface MethodOutcome {
   ok: boolean;
@@ -10,12 +12,16 @@ export interface MethodOutcome {
 const HTTP_OK = 200;
 const HTTP_BAD_REQUEST = 400;
 
+// Node's own fetch can't be given a lookup, hence undici's.
+const publicOnly = new Agent({ connect: { lookup: publicLookup } });
+
 /**
  * Sends the RFC 8058 one-click POST. Redirects are not followed, so the checked URL is the one used.
  *
- * @param url - Must have passed checkOneClickUrl.
+ * @param url - Must have passed checkOneClickUrl. Its host is checked again when connecting, but an IP
+ *   literal is not.
  * @param opts - Overrides for tests.
- * @param opts.fetchImpl - The global fetch when absent.
+ * @param opts.fetchImpl - undici's fetch when absent.
  * @param opts.timeoutMs - Covers the whole request; ONE_CLICK_TIMEOUT_MS when absent.
  * @returns `ok` for any 2xx or 3xx. Never rejects: failures are described in `detail`.
  */
@@ -33,6 +39,7 @@ export async function postOneClick(
       headers: { "User-Agent": USER_AGENT },
       redirect: "manual",
       credentials: "omit",
+      dispatcher: publicOnly,
       signal: AbortSignal.timeout(opts.timeoutMs ?? ONE_CLICK_TIMEOUT_MS),
     });
     void res.body?.cancel().catch(() => {});
