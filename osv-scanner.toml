@@ -1,0 +1,8 @@
+# url-template declares the legacy "BSD" in its package.json, which isn't an SPDX
+# id. Its LICENSE file is the three-clause text, which the allow-list accepts.
+[[PackageOverrides]]
+name = "url-template"
+version = "2.0.8"
+ecosystem = "npm"
+license.override = ["BSD-3-Clause"]
+reason = "package.json says BSD; the LICENSE file is BSD-3-Clause"

@@ -34,11 +34,12 @@ machine and talks only to Google and to the unsubscribe endpoints found in your 
    application type **Web application**.
 6. Under **Authorized redirect URIs**, add exactly:
 
-   ```
+   ```text
    http://127.0.0.1:3000/api/auth/callback
    ```
 
    If you change `PORT`, use that port here too.
+
 7. Copy the client ID and client secret.
 
 The app requests one scope, `https://www.googleapis.com/auth/gmail.modify`. It covers reading,
@@ -46,13 +47,13 @@ sending the unsubscribe email, and label and trash changes. It cannot permanentl
 
 ## Configure `.env`
 
-```
+```bash
 cp .env.example .env
 ```
 
 Fill in:
 
-```
+```dotenv
 GOOGLE_CLIENT_ID=your-client-id
 GOOGLE_CLIENT_SECRET=your-client-secret
 PORT=3000
@@ -62,10 +63,10 @@ Optional: `DATA_DIR` (default `.data`) and `FAKE_GMAIL=1` (demo mode).
 
 ## Run
 
-| Command | What it does |
-| --- | --- |
-| `npm run dev` | Development server with file watching and hot reload. |
-| `npm start` | Builds the UI, then runs the server without watching. |
+| Command        | What it does                                             |
+| -------------- | -------------------------------------------------------- |
+| `npm run dev`  | Development server with file watching and hot reload.    |
+| `npm start`    | Builds the UI, then runs the server without watching.    |
 | `npm run demo` | Demo mode with a fake mailbox. No Google account needed. |
 
 In demo mode, the one sender whose one-click fails and has no email fallback (Nimbus Cloud
@@ -103,6 +104,7 @@ The scan searches `unsubscribe newer_than:30d`, fetches only headers, and parses
 
   If the gate fails, the sender is demoted to the next method. This stops the app from POSTing to
   URLs in mail whose unsubscribe headers could be forged.
+
 - **Email** (`mailto:`): the app sends the unsubscribe message from your account through Gmail. It
   stays in your Sent folder. Only a `mailto:` with exactly one plain address is used; a list of
   recipients is rejected, so a sender can't make your account mail anyone else.
@@ -145,9 +147,23 @@ its own.
 
 ## Development
 
-```
-npm test               # unit and integration tests (vitest)
+```bash
+npm ci                            # app and test dependencies
+npm run lint:install              # the lint tools, which install apart from the app
 npx playwright install chromium   # once, before the E2E tests
+
+npm test               # unit and component tests, fails under 95% coverage
 npm run test:e2e       # browser tests against the demo server
 npm run typecheck
+npm run lint
+npx prettier --write . # format
+./run-gates.sh         # every gate CI runs, in parallel
 ```
+
+The gates are the TypeScript baseline from
+[full-lint](https://github.com/PhillipChaffee/full-lint). `./run-gates.sh` also needs the spelling,
+link, secret, advisory and workflow checkers on your `PATH`. The `hygiene` job in
+[`ci.yml`](.github/workflows/ci.yml) shows how to install the pinned version of each one.
+
+ESLint and dependency-cruiser cannot run on TypeScript 7, so they live in `tools/lint` with their own
+TypeScript 6. The app itself compiles with TypeScript 7.

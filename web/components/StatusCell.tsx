@@ -7,8 +7,13 @@ export interface StatusCellProps {
   onManualDone: (sender: string) => void;
 }
 
-/** The Status column (§3.3): blank, Unsubscribing…, ✅, ❌ with the reason, ↗ Manual with Open and Mark done, or ⚠. */
-export function StatusCell({ sub, pending, onManualDone }: StatusCellProps) {
+/**
+ * The Status column (§3.3): blank, Unsubscribing…, ✅, ❌ with the reason, ↗ Manual with Open and Mark done, or ⚠.
+ * @param props - The row, and whether a job is working on it.
+ * @returns One cell's content, classed by its state.
+ */
+export function StatusCell(props: StatusCellProps) {
+  const { sub, pending, onManualDone } = props;
   const state = pending ? "pending" : sub.status;
   return (
     <div className={`status status-${state}`} data-testid="status-cell">
@@ -17,7 +22,13 @@ export function StatusCell({ sub, pending, onManualDone }: StatusCellProps) {
   );
 }
 
-function StatusContent({ sub, pending, onManualDone }: StatusCellProps) {
+/**
+ * The text and actions inside the cell.
+ * @param props - The same props as the cell.
+ * @returns Null for an active sender.
+ */
+function StatusContent(props: StatusCellProps) {
+  const { sub, pending, onManualDone } = props;
   if (pending) return <>Unsubscribing…</>;
   switch (sub.status) {
     case "active":
@@ -27,7 +38,9 @@ function StatusContent({ sub, pending, onManualDone }: StatusCellProps) {
     case "still-sending":
       return <>⚠ Still sending</>;
     case "failed": {
-      const text = sub.lastAttempt?.detail ? `❌ Failed: ${sub.lastAttempt.detail}` : "❌ Failed";
+      const text = sub.lastAttempt?.detail
+        ? `❌ Failed: ${sub.lastAttempt.detail}`
+        : "❌ Failed";
       return (
         <span className="status-detail" title={text}>
           {text}
@@ -40,11 +53,24 @@ function StatusContent({ sub, pending, onManualDone }: StatusCellProps) {
         <>
           <span>↗ Manual</span>
           {url && (
-            <a className="button button-small" data-testid="manual-open" href={url} target="_blank" rel="noopener noreferrer">
+            <a
+              className="button button-small"
+              data-testid="manual-open"
+              href={url}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
               Open
             </a>
           )}
-          <button type="button" className="button-small" data-testid="manual-done" onClick={() => onManualDone(sub.sender)}>
+          <button
+            type="button"
+            className="button-small"
+            data-testid="manual-done"
+            onClick={() => {
+              onManualDone(sub.sender);
+            }}
+          >
             Mark done
           </button>
         </>

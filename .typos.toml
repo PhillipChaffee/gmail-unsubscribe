@@ -1,0 +1,6 @@
+# The words this repository spells on purpose.
+[default.extend-words]
+Pn = "Pn" # GNU grep's PCRE flag in the bidi-hygiene gate
+Caf = "Caf" # "Café" in RFC 2047 quoted-printable, where the é is escaped
+unparseable = "unparseable" # an accepted spelling, used in code, tests and docs
+retruns = "retruns" # the mistyped-tag example in the lint config

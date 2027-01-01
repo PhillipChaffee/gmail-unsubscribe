@@ -19,16 +19,32 @@ export class TokenExchangeError extends Error {
 }
 
 const MAX_REASON = 200;
+const STATE_BYTES = 32;
 
-/** The OAuth error (`invalid_client (Unauthorized)`) from Google's token response, else the message. */
+/**
+ * The OAuth error (`invalid_client (Unauthorized)`) from Google's token response, else the message.
+ *
+ * @param err - Whatever the token request threw, usually a gaxios error.
+ * @returns At most MAX_REASON characters, plus an ellipsis when cut.
+ */
 function exchangeFailureReason(err: unknown): string {
-  const data = (err as { response?: { data?: unknown } } | null)?.response?.data;
+  const data = (err as { response?: { data?: unknown } } | null)?.response
+    ?.data;
   let reason = err instanceof Error ? err.message : String(err);
   if (typeof data === "object" && data !== null) {
-    const { error, error_description: description } = data as { error?: unknown; error_description?: unknown };
-    if (typeof error === "string" && error) reason = typeof description === "string" && description ? `${error} (${description})` : error;
+    const { error, error_description: description } = data as {
+      error?: unknown;
+      error_description?: unknown;
+    };
+    if (typeof error === "string" && error)
+      reason =
+        typeof description === "string" && description
+          ? `${error} (${description})`
+          : error;
   }
-  return reason.length > MAX_REASON ? `${reason.slice(0, MAX_REASON)}…` : reason;
+  return reason.length > MAX_REASON
+    ? `${reason.slice(0, MAX_REASON)}…`
+    : reason;
 }
 
 export interface GoogleAuthOptions {
@@ -52,7 +68,12 @@ export class GoogleAuth {
     this.tokens = opts.tokens;
     this.now = opts.now ?? Date.now;
     this.client =
-      opts.oauthClient ?? new OAuth2Client({ clientId: opts.clientId, clientSecret: opts.clientSecret, redirectUri: opts.redirectUri });
+      opts.oauthClient ??
+      new OAuth2Client({
+        clientId: opts.clientId,
+        clientSecret: opts.clientSecret,
+        redirectUri: opts.redirectUri,
+      });
   }
 
   get authError(): "expired" | undefined {
@@ -70,21 +91,32 @@ export class GoogleAuth {
       // A sign-in's own tokens are saved by handleCallback.
       if (!this.client.credentials.refresh_token) return;
       // TokenStore.save merges, so a refresh without refresh_token keeps the stored one.
-      this.tokens.save(t).catch((err: unknown) => console.warn("Failed to persist refreshed tokens:", err));
+      this.tokens.save(t).catch((err: unknown) => {
+        console.warn("Failed to persist refreshed tokens:", err);
+      });
     });
   }
 
   createAuthUrl(): string {
     this.pruneStates();
-    const state = randomBytes(32).toString("hex");
+    const state = randomBytes(STATE_BYTES).toString("hex");
     this.states.set(state, this.now() + OAUTH_STATE_TTL_MS);
-    return this.client.generateAuthUrl({ access_type: "offline", prompt: "consent", scope: [GMAIL_SCOPE], state });
+    return this.client.generateAuthUrl({
+      access_type: "offline",
+      prompt: "consent",
+      scope: [GMAIL_SCOPE],
+      state,
+    });
   }
 
-  async handleCallback(code: string | undefined, state: string | undefined): Promise<void> {
+  async handleCallback(
+    code: string | undefined,
+    state: string | undefined,
+  ): Promise<void> {
     const expiresAt = state ? this.states.get(state) : undefined;
-    if (state) this.states.delete(state); // single use, even when expired
-    if (expiresAt === undefined || this.now() > expiresAt) throw new InvalidStateError("Invalid or expired OAuth state");
+    if (state) this.states.delete(state); // Single use, even when expired
+    if (expiresAt === undefined || this.now() > expiresAt)
+      throw new InvalidStateError("Invalid or expired OAuth state");
     if (!code) throw new InvalidStateError("Missing authorization code");
     let tokens: Credentials;
     try {
@@ -115,7 +147,7 @@ export class GoogleAuth {
       const token = refresh_token ?? access_token;
       if (token) await this.client.revokeToken(token);
     } catch {
-      // best effort
+      // Best effort
     }
     await this.tokens.clear();
     this.client.setCredentials({});

@@ -11,11 +11,23 @@ export class TokenStore {
     return readJson<Credentials | null>(this.filePath, null);
   }
 
-  /** Merges into stored credentials so a refresh event without refresh_token keeps the old one. */
+  /**
+   * Merges into stored credentials so a refresh event without refresh_token keeps the old one.
+   *
+   * @param c - Its null and undefined fields are ignored instead of erasing stored ones.
+   * @returns Resolves once the merged file is on disk.
+   */
   save(c: Credentials): Promise<void> {
     return this.enqueue(async () => {
       const existing = (await this.load()) ?? {};
-      await writeJsonAtomic(this.filePath, { ...existing, ...Object.fromEntries(Object.entries(c).filter(([, v]) => v != null)) }, { mode: 0o600 });
+      await writeJsonAtomic(
+        this.filePath,
+        {
+          ...existing,
+          ...Object.fromEntries(Object.entries(c).filter(([, v]) => v != null)),
+        },
+        { mode: 0o600 },
+      );
     });
   }
 
@@ -23,7 +35,12 @@ export class TokenStore {
     return this.enqueue(() => rm(this.filePath, { force: true }));
   }
 
-  /** Serializes load-merge-write cycles so overlapping saves cannot drop fields. */
+  /**
+   * Serializes load-merge-write cycles so overlapping saves cannot drop fields.
+   *
+   * @param op - Runs after every earlier operation has settled, failed ones included.
+   * @returns Settles as `op` does; a rejection does not block later operations.
+   */
   private enqueue(op: () => Promise<void>): Promise<void> {
     const done = this.queue.then(op);
     this.queue = done.catch(() => {});

@@ -1,8 +1,9 @@
 export type Method = "one-click" | "mailto" | "manual";
-export type Status = "active" | "unsubscribed" | "still-sending" | "manual" | "failed";
+export type Status =
+  "active" | "unsubscribed" | "still-sending" | "manual" | "failed";
 export type CleanupMode = "leave" | "archive" | "trash";
 
-/** oneClickUrl: set only when one-click eligible (§7.2). webUrl: first https URI, else first http URI. */
+/** `oneClickUrl`: set only when one-click eligible (§7.2). `webUrl`: first https URI, else first http URI. */
 export interface UnsubTargets {
   oneClickUrl?: string;
   mailto?: string;

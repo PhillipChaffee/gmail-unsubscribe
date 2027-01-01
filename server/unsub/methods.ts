@@ -7,6 +7,18 @@ export interface MethodOutcome {
   detail: string;
 }
 
+const HTTP_OK = 200;
+const HTTP_BAD_REQUEST = 400;
+
+/**
+ * Sends the RFC 8058 one-click POST. Redirects are not followed, so the checked URL is the one used.
+ *
+ * @param url - Must have passed checkOneClickUrl.
+ * @param opts - Overrides for tests.
+ * @param opts.fetchImpl - The global fetch when absent.
+ * @param opts.timeoutMs - Covers the whole request; ONE_CLICK_TIMEOUT_MS when absent.
+ * @returns `ok` for any 2xx or 3xx. Never rejects: failures are described in `detail`.
+ */
 export async function postOneClick(
   url: string,
   opts: { fetchImpl?: typeof fetch; timeoutMs?: number } = {},
@@ -24,29 +36,57 @@ export async function postOneClick(
       signal: AbortSignal.timeout(opts.timeoutMs ?? ONE_CLICK_TIMEOUT_MS),
     });
     void res.body?.cancel().catch(() => {});
-    const ok = res.status >= 200 && res.status < 400;
-    return { ok, detail: `HTTP ${res.status}` };
+    const ok = res.status >= HTTP_OK && res.status < HTTP_BAD_REQUEST;
+    return { ok, detail: `HTTP ${String(res.status)}` };
   } catch (err) {
-    if (err instanceof Error && (err.name === "TimeoutError" || err.name === "AbortError")) {
+    if (
+      err instanceof Error &&
+      (err.name === "TimeoutError" || err.name === "AbortError")
+    ) {
       return { ok: false, detail: "timed out" };
     }
     return { ok: false, detail: failureDetail(err) };
   }
 }
 
-/** fetch rejects every network failure as "fetch failed"; the cause says which (ENOTFOUND, a TLS error...). */
+/**
+ * Every network failure rejects as "fetch failed"; the cause says which (ENOTFOUND, a TLS error...).
+ *
+ * @param err - Whatever fetch rejected with.
+ * @returns The message, with the cause's code or message in parentheses when there is one.
+ */
 function failureDetail(err: unknown): string {
   if (!(err instanceof Error)) return String(err);
-  const cause = err.cause as { code?: unknown; message?: unknown } | null | undefined;
-  const why = typeof cause?.code === "string" ? cause.code : typeof cause?.message === "string" ? cause.message : "";
+  const cause = err.cause as
+    { code?: unknown; message?: unknown } | null | undefined;
+  const why =
+    typeof cause?.code === "string"
+      ? cause.code
+      : typeof cause?.message === "string"
+        ? cause.message
+        : "";
   return why ? `${err.message} (${why})` : err.message;
 }
 
-export { parseMailto } from "../scan/headers";
+const ASCII_ONLY = /^\p{ASCII}*$/u;
 
-export function buildRfc822(msg: { to: string; subject: string; body: string }): string {
-  const ascii = /^[\x00-\x7f]*$/.test(msg.subject);
-  const subject = ascii ? msg.subject : `=?UTF-8?B?${Buffer.from(msg.subject, "utf8").toString("base64")}?=`;
+/**
+ * Builds a plain-text email in RFC 5322 form. Non-ASCII subjects become one RFC 2047 encoded word.
+ *
+ * @param msg - Values must be free of control characters, as parseMailto guarantees.
+ * @param msg.to - One bare address.
+ * @param msg.subject - Any Unicode text.
+ * @param msg.body - Any Unicode text; sent as base64.
+ * @returns The raw message for GmailClient.sendRaw.
+ */
+export function buildRfc822(msg: {
+  to: string;
+  subject: string;
+  body: string;
+}): string {
+  const subject = ASCII_ONLY.test(msg.subject)
+    ? msg.subject
+    : `=?UTF-8?B?${Buffer.from(msg.subject, "utf8").toString("base64")}?=`;
   const headers = [
     `To: ${msg.to}`,
     `Subject: ${subject}`,
@@ -57,7 +97,17 @@ export function buildRfc822(msg: { to: string; subject: string; body: string }):
   return `${headers.join("\r\n")}\r\n\r\n${Buffer.from(msg.body, "utf8").toString("base64")}`;
 }
 
-export async function sendMailto(gmail: GmailClient, mailto: string): Promise<MethodOutcome> {
+/**
+ * Sends the unsubscribe email a `mailto:` target asks for, from the signed-in user's account.
+ *
+ * @param gmail - The client to send with.
+ * @param mailto - Sender-controlled; refused unless it names exactly one plain address.
+ * @returns `ok: false` with the reason when refused or not sent. Only AuthExpiredError rejects.
+ */
+export async function sendMailto(
+  gmail: GmailClient,
+  mailto: string,
+): Promise<MethodOutcome> {
   const parsed = parseMailto(mailto);
   if (!parsed) return { ok: false, detail: "invalid mailto" };
   try {
@@ -65,6 +115,9 @@ export async function sendMailto(gmail: GmailClient, mailto: string): Promise<Me
     return { ok: true, detail: `sent email to ${parsed.to}` };
   } catch (err) {
     if (err instanceof AuthExpiredError) throw err;
-    return { ok: false, detail: err instanceof Error ? err.message : String(err) };
+    return {
+      ok: false,
+      detail: err instanceof Error ? err.message : String(err),
+    };
   }
 }

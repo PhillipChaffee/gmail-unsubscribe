@@ -1,12 +1,34 @@
-import type { HistoryEntry, ScanResult, Status, Subscription } from "../../shared/types";
-import { SCAN_CONCURRENCY, SCAN_QUERY, STILL_SENDING_GRACE_MS } from "../constants";
-import { AuthExpiredError, type GmailClient, type MessageMeta } from "../gmail/types";
+import type {
+  HistoryEntry,
+  ScanResult,
+  Status,
+  Subscription,
+} from "../../shared/types";
+import {
+  SCAN_CONCURRENCY,
+  SCAN_QUERY,
+  STILL_SENDING_GRACE_MS,
+} from "../constants";
+import {
+  AuthExpiredError,
+  type GmailClient,
+  type MessageMeta,
+} from "../gmail/types";
 import type { HistoryStore } from "../store/history";
 import { mapLimit } from "../util/pool";
 import { analyzeMessage, type AnalyzedMessage } from "./headers";
 
-/** §7.3: a row's status from the sender's latest history entry. */
-export function deriveStatus(lastReceived: number, entry: HistoryEntry | undefined): Status {
+/**
+ * §7.3: a row's status from the sender's latest history entry.
+ *
+ * @param lastReceived - Date of the sender's newest mail, in epoch milliseconds.
+ * @param entry - Undefined when the user never tried to unsubscribe from this sender.
+ * @returns `still-sending` when mail kept coming past the grace period after an unsubscribe.
+ */
+export function deriveStatus(
+  lastReceived: number,
+  entry: HistoryEntry | undefined,
+): Status {
   if (!entry) return "active";
   switch (entry.outcome) {
     case "failed":
@@ -15,7 +37,9 @@ export function deriveStatus(lastReceived: number, entry: HistoryEntry | undefin
       return "manual";
     case "unsubscribed":
     case "manual-done":
-      return lastReceived > entry.at + STILL_SENDING_GRACE_MS ? "still-sending" : "unsubscribed";
+      return lastReceived > entry.at + STILL_SENDING_GRACE_MS
+        ? "still-sending"
+        : "unsubscribed";
   }
 }
 
@@ -27,25 +51,34 @@ export interface ScanDeps {
   onProgress?: (done: number, total: number) => void;
 }
 
-/** §7.1: list → fetch metadata → group by sender → derive status from history. */
+/**
+ * §7.1: list → fetch metadata → group by sender → derive status from history.
+ *
+ * @param deps - `onProgress` also counts messages that could not be read.
+ * @returns One row per sender, most mail first. `skipped` counts the unreadable messages.
+ */
 export async function scanMailbox(deps: ScanDeps): Promise<ScanResult> {
   const { gmail, history, onProgress } = deps;
   const ids = await gmail.listMessageIds(SCAN_QUERY);
 
   let done = 0;
   let authError: AuthExpiredError | undefined;
-  const settled = await mapLimit(ids, deps.concurrency ?? SCAN_CONCURRENCY, async (id): Promise<MessageMeta> => {
-    // The scan fails anyway; don't spend a request (and a doomed token refresh) per remaining id.
-    if (authError) throw authError;
-    try {
-      return await gmail.getMessageMetadata(id);
-    } catch (err) {
-      if (err instanceof AuthExpiredError) authError ??= err;
-      throw err;
-    } finally {
-      onProgress?.(++done, ids.length);
-    }
-  });
+  const settled = await mapLimit(
+    ids,
+    deps.concurrency ?? SCAN_CONCURRENCY,
+    async (id): Promise<MessageMeta> => {
+      // The scan fails anyway; don't spend a request (and a doomed token refresh) per remaining id.
+      if (authError) throw authError;
+      try {
+        return await gmail.getMessageMetadata(id);
+      } catch (err) {
+        if (err instanceof AuthExpiredError) authError ??= err;
+        throw err;
+      } finally {
+        onProgress?.(++done, ids.length);
+      }
+    },
+  );
   if (authError) throw authError;
 
   let skipped = 0;
@@ -82,7 +115,9 @@ export async function scanMailbox(deps: ScanDeps): Promise<ScanResult> {
     if (lastAttempt) sub.lastAttempt = lastAttempt;
     subscriptions.push(sub);
   }
-  subscriptions.sort((a, b) => b.count - a.count || b.lastReceived - a.lastReceived);
+  subscriptions.sort(
+    (a, b) => b.count - a.count || b.lastReceived - a.lastReceived,
+  );
 
   return { scannedAt: (deps.now ?? Date.now)(), subscriptions, skipped };
 }

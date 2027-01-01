@@ -1,4 +1,4 @@
-import { mkdtemp, stat } from "node:fs/promises";
+import { mkdtemp, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
@@ -23,7 +23,10 @@ describe("TokenStore", () => {
 
   it("overlapping saves keep refresh_token regardless of order", async () => {
     const s = new TokenStore(file);
-    await Promise.all([s.save({ access_token: "a", refresh_token: "r" }), s.save({ access_token: "b" })]);
+    await Promise.all([
+      s.save({ access_token: "a", refresh_token: "r" }),
+      s.save({ access_token: "b" }),
+    ]);
     expect(await s.load()).toEqual({ access_token: "b", refresh_token: "r" });
   });
 
@@ -39,5 +42,15 @@ describe("TokenStore", () => {
     await s.clear();
     await expect(stat(file)).rejects.toThrow();
     expect(await s.load()).toBeNull();
+  });
+
+  it("a failed save rejects and does not block the next one", async () => {
+    const parent = join(await mkdtemp(join(tmpdir(), "tokens-test-")), "data");
+    const s = new TokenStore(join(parent, "tokens.json"));
+    await writeFile(parent, "a file where the folder should go");
+    await expect(s.save({ access_token: "a" })).rejects.toThrow();
+    await rm(parent);
+    await s.save({ access_token: "b" });
+    expect(await s.load()).toEqual({ access_token: "b" });
   });
 });

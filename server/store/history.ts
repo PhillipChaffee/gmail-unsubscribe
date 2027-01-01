@@ -6,7 +6,8 @@ interface HistoryFile {
   senders: Record<string, HistoryEntry>;
 }
 
-const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
+const isRecord = (v: unknown): v is Record<string, unknown> =>
+  typeof v === "object" && v !== null && !Array.isArray(v);
 
 /** Latest attempt per sender. In-memory map is the source of truth; writes are serialized. */
 export class HistoryStore {
@@ -18,14 +19,21 @@ export class HistoryStore {
   ) {}
 
   static async open(filePath: string): Promise<HistoryStore> {
-    const file = await readJson<unknown>(filePath, { version: 1, senders: {} } satisfies HistoryFile);
-    const senders = isRecord(file) ? (file.senders ?? {}) : undefined;
+    const file = await readJson<unknown>(filePath, {
+      version: 1,
+      senders: {},
+    } satisfies HistoryFile);
+    const senders = isRecord(file) ? (file["senders"] ?? {}) : undefined;
     if (!isRecord(senders)) {
       // Valid JSON of the wrong shape (e.g. `null`): start empty, as for a corrupt file, instead of crashing.
-      console.warn(`Unexpected content in ${filePath}; starting with an empty history`);
+      console.warn(
+        `Unexpected content in ${filePath}; starting with an empty history`,
+      );
       return new HistoryStore(filePath, {});
     }
-    return new HistoryStore(filePath, { ...(senders as Record<string, HistoryEntry>) });
+    return new HistoryStore(filePath, {
+      ...(senders as Record<string, HistoryEntry>),
+    });
   }
 
   get(sender: string): HistoryEntry | undefined {
@@ -47,7 +55,11 @@ export class HistoryStore {
   }
 
   private flush(): Promise<void> {
-    const write = () => writeJsonAtomic(this.filePath, { version: 1, senders: this.senders } satisfies HistoryFile);
+    const write = () =>
+      writeJsonAtomic(this.filePath, {
+        version: 1,
+        senders: this.senders,
+      } satisfies HistoryFile);
     const done = this.queue.then(write);
     this.queue = done.catch(() => {});
     return done;
