@@ -83,7 +83,7 @@ Controls:
 
 ### 3.4 Confirm dialog
 
-```
+```text
 Unsubscribe from 12 senders?
   9 by one-click
   2 by email: sends an unsubscribe email from your account
@@ -103,11 +103,11 @@ This dialog is the "user consent" that RFC 8058 requires before a one-click POST
   `rel="noopener noreferrer"`) and **Mark done** (records the sender as unsubscribed in history).
   The same two buttons appear in the Status cell of any row with status `manual`.
 - A cleanup error is reported alongside the unsubscribe result, e.g.
-  "Unsubscribed, but couldn't move emails to Trash: <reason>".
+  "Unsubscribed, but couldn't move emails to Trash: \<reason>".
 
 ## 4. Architecture
 
-```
+```text
 package.json  tsconfig.json  vite.config.ts  .env.example  .gitignore  README.md
 server/
   index.ts            Express on 127.0.0.1:PORT. Mounts /api; dev: Vite middleware, prod: static web/dist

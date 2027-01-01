@@ -33,7 +33,8 @@
   - Confirm dialog lines and results summary: §3.4 and §3.5.
 - TypeScript: `strict: true`, `verbatimModuleSyntax: true`. Use `import type` for types. No `any` in production code except at the googleapis error-shape boundary (`unknown` + narrowing preferred).
 - Each task commits its work with a conventional message. Every commit message ends with:
-  ```
+
+  ```text
   Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
   Claude-Session: https://claude.ai/code/session_01Xp1aFS5A4aa895Q8hGG3m5
   ```
@@ -50,7 +51,7 @@
 
 ## File Structure
 
-```
+```text
 package.json  tsconfig.json  vite.config.ts  vitest.config.ts  playwright.config.ts
 .env.example  .gitignore  README.md
 shared/types.ts                 Domain + API types shared by server and web
@@ -110,6 +111,7 @@ Tasks in Wave B must not edit `package.json`, `shared/types.ts` or `server/gmail
 **Interfaces:**
 
 - Produces: `shared/types.ts`, exactly the spec §6 types plus:
+
   ```ts
   export type Method = "one-click" | "mailto" | "manual";
   export type Status =
@@ -193,7 +195,9 @@ Tasks in Wave B must not edit `package.json`, `shared/types.ts` or `server/gmail
     activeJobId: string;
   }
   ```
+
 - Produces: `server/gmail/types.ts`:
+
   ```ts
   export interface MessageMeta {
     id: string;
@@ -220,6 +224,7 @@ Tasks in Wave B must not edit `package.json`, `shared/types.ts` or `server/gmail
     readonly code = "AUTH_EXPIRED";
   }
   ```
+
 - Produces: `server/constants.ts`, exporting `SCAN_QUERY`, `STILL_SENDING_GRACE_MS`, `SCAN_CONCURRENCY`, `UNSUB_CONCURRENCY`, `ONE_CLICK_TIMEOUT_MS`, `USER_AGENT`, `RETRY` (`{ baseMs, factor, maxAttempts, capMs }`), `OAUTH_STATE_TTL_MS`, `MAX_FINISHED_JOBS`, `GMAIL_SCOPE`, with the values from Global Constraints.
 - Produces: `mapLimit<T, R>(items: readonly T[], limit: number, fn: (item: T, index: number) => Promise<R>): Promise<PromiseSettledResult<R>[]>`, which preserves input order.
 - Produces: `readJson<T>(path: string, fallback: T): Promise<T>` and `writeJsonAtomic(path: string, data: unknown, opts?: { mode?: number }): Promise<void>`.
@@ -426,6 +431,7 @@ Tasks in Wave B must not edit `package.json`, `shared/types.ts` or `server/gmail
   }
   export function fakeMessage(spec: FakeMessageSpec, now: number): FakeMessage;
   ```
+
   - Error shapes to narrow (googleapis/gaxios):
     - Status: `err.status ?? err.response?.status ?? err.code` (when numeric).
     - Reason: `err.errors?.[0]?.reason ?? err.response?.data?.error?.errors?.[0]?.reason`.
@@ -502,6 +508,7 @@ Tasks in Wave B must not edit `package.json`, `shared/types.ts` or `server/gmail
   }
   export function scanMailbox(deps: ScanDeps): Promise<ScanResult>;
   ```
+
   - Subscriptions are sorted by `count` desc, then `lastReceived` desc.
   - `AuthExpiredError` from any call propagates (it isn't counted as skipped). Other `getMessageMetadata` rejections increment `skipped`.
 
@@ -574,6 +581,7 @@ Tasks in Wave B must not edit `package.json`, `shared/types.ts` or `server/gmail
     mailto: string,
   ): Promise<MethodOutcome>;
   ```
+
   - Blocked ranges, via `net.BlockList`:
     - IPv4: `0.0.0.0/8`, `10.0.0.0/8`, `100.64.0.0/10`, `127.0.0.0/8`, `169.254.0.0/16`, `172.16.0.0/12`, `192.168.0.0/16`, `224.0.0.0/4`, `255.255.255.255/32`.
     - IPv6: `::/128`, `::1/128`, `fc00::/7`, `fe80::/10`, `ff00::/8`.
@@ -665,12 +673,13 @@ Tasks in Wave B must not edit `package.json`, `shared/types.ts` or `server/gmail
   // shared/status.ts (pure, imported by the runner, server/app.ts and the web UI; no duplicates):
   export function statusFromResult(r: SenderResult): Status; // unsubscribed→"unsubscribed", manual→"manual", failed→"failed"
   ```
+
   - Method chain (§8):
     1. If `targets.oneClickUrl`: run `checkUrl`, then `postOneClick`.
     2. Then if `targets.mailto`: `sendMailto`.
     3. Then if `targets.webUrl`: outcome `manual` with `manualUrl = webUrl`.
     4. Otherwise `failed`.
-  - `detail` on success is the winning method's detail. On manual or failed it is the attempted steps joined with `; `, e.g. `one-click: HTTP 500; email: invalid mailto`.
+  - `detail` on success is the winning method's detail. On manual or failed it is the attempted steps joined with `;`, e.g. `one-click: HTTP 500; email: invalid mailto`.
   - History is written before cleanup:
     - `unsubscribed` → `{outcome:"unsubscribed", method, at, detail}`
     - `manual` → `{outcome:"manual-pending", method:"manual", at, detail, manualUrl}`
@@ -913,6 +922,7 @@ Tasks in Wave B must not edit `package.json`, `shared/types.ts` or `server/gmail
   }
   export function createApp(deps: AppDeps): express.Express;
   ```
+
   - `createApp` holds `state = { scan?: ScanResult; email?: string }`. It applies `hostGuard` to everything, plus `express.json({ limit: "100kb" })` and `csrfGuard` on `/api`. The routes follow §5:
     - Signed in means `deps.auth ? deps.auth.isSignedIn() : true`. The Gmail-backed routes (`/api/scan`, `/api/scan/latest`, `/api/unsubscribe`, `/api/manual-done`) return `401 {error:"NOT_SIGNED_IN"}` when not signed in.
     - `/api/status`:
@@ -943,7 +953,7 @@ Tasks in Wave B must not edit `package.json`, `shared/types.ts` or `server/gmail
     - Not prod: `createServer({ configFile: <repo>/vite.config.ts, server: { middlewareMode: true, hmr: { server: httpServer } }, appType: "spa" })` and `app.use(vite.middlewares)`.
     - Prod: `express.static(<repo>/dist)` plus an SPA fallback to `dist/index.html`. If `dist` is missing, exit with "Run npm run build first".
     - Listen on `127.0.0.1:port`. On `EADDRINUSE`, print `Port <port> is in use. Try PORT=<port+1> npm run dev (and update the OAuth redirect URI).` and exit 1.
-    - On listen, print `Gmail Bulk Unsubscribe running at http://127.0.0.1:<port>`, plus ` (demo mode)` in demo.
+    - On listen, print `Gmail Bulk Unsubscribe running at http://127.0.0.1:<port>`, plus `(demo mode)` in demo.
 
 - [ ] **Step 1: Write the failing tests**
   - `tests/app.test.ts`, using supertest with `createApp`, a demo-style deps object (`FakeGmailClient` seeded via `fakeMessage`, `auth: undefined`), a stub `postOneClick` and an allow-all `checkUrl`. Every request sets `Host: 127.0.0.1:3000` and JSON content-type.
@@ -1020,6 +1030,7 @@ Tasks in Wave B must not edit `package.json`, `shared/types.ts` or `server/gmail
     onManualDone: (sender: string) => void;
   }
   ```
+
   - `data-testid` values (E2E depends on these exactly):
     - Screens: `setup-notice`, `connect-button`, `expired-message`, `demo-banner`, `account-email`.
     - Header: `rescan-button`, `signout-button`, `scan-progress`, `skipped-notice`, `restart-notice`.
@@ -1093,6 +1104,7 @@ Tasks in Wave B must not edit `package.json`, `shared/types.ts` or `server/gmail
     onDismiss: () => void;
   }
   ```
+
   - `data-testid` values:
     - Confirm dialog: `confirm-dialog`, `confirm-count-one-click`, `confirm-count-mailto`, `confirm-count-manual`, `cleanup-leave`, `cleanup-archive`, `cleanup-trash`, `confirm-submit`, `confirm-cancel`.
     - Results panel: `results-panel`, `results-summary`, `result-row` (`data-sender`), `manual-open`, `manual-done`, `results-dismiss`.
