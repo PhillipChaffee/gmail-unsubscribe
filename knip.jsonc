@@ -1,0 +1,6 @@
+{
+  "$schema": "./node_modules/knip/schema.json",
+  // No entry list: knip finds the app entries, tests and e2e specs through its
+  // vite, vitest and playwright plugins and the package.json scripts.
+  "project": ["{server,shared,web,tests,e2e}/**/*.{ts,tsx}"],
+}

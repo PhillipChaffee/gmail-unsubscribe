@@ -1,0 +1,7 @@
+# Generated or local output, reported but never formatted.
+node_modules/
+coverage/
+dist/
+.data*/
+playwright-report/
+test-results/

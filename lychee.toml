@@ -1,0 +1,6 @@
+# Retry then fail: a timeout must not pass silently. Every exclusion has a reason.
+max_retries = 2
+timeout = 20
+exclude_path = ["./coverage", "node_modules"]
+# The app's own address, which answers only while the app runs on the reader's machine.
+exclude = ["^http://127\\.0\\.0\\.1:3000"]

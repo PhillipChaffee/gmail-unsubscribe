@@ -1,0 +1,11 @@
+{
+  "//": "Fails above 5% duplicated tokens. Lockfiles are generated; markdown is prose, not code shape.",
+  "threshold": 5,
+  "ignore": [
+    "**/node_modules/**",
+    "**/package-lock.json",
+    "./coverage/**",
+    "./dist/**",
+    "**/*.md"
+  ]
+}

@@ -1,15 +1,25 @@
+// full-lint's strict compiler surface on this project's TypeScript 7. Each flag
+// beyond `strict` names its ownership cost.
 {
   "compilerOptions": {
     "target": "ES2023",
-    "module": "ESNext",
-    "moduleResolution": "Bundler",
+    "lib": ["ES2023", "DOM", "DOM.Iterable"], // one project covers the Node server and the browser UI, which share types
+    "module": "preserve", // keeps module syntax as authored, the way vite and tsx read it
+    "moduleResolution": "bundler",
     "jsx": "react-jsx",
-    "lib": ["ES2023", "DOM", "DOM.Iterable"],
     "types": ["node", "vite/client"],
     "strict": true,
-    "verbatimModuleSyntax": true,
-    "esModuleInterop": true,
-    "skipLibCheck": true,
+    "noUncheckedIndexedAccess": true, // cost: every index read is `T | undefined` until narrowed
+    "exactOptionalPropertyTypes": true, // cost: an absent property and `undefined` are different
+    "noImplicitOverride": true, // cost: every override carries the keyword
+    "noFallthroughCasesInSwitch": true, // cost: an intentional fallthrough needs evidence
+    "noImplicitReturns": true, // cost: every path in a value-returning function ends at a return
+    "noPropertyAccessFromIndexSignature": true, // cost: record access is `record["key"]`
+    "noUncheckedSideEffectImports": true, // cost: `import "./x"` must resolve
+    "verbatimModuleSyntax": true, // cost: type-only imports say `import type`
+    "noUnusedLocals": true, // cost: dead bindings are build errors
+    "noUnusedParameters": true, // cost: an intentional unused parameter takes a `_` prefix
+    "skipLibCheck": true, // dependency .d.ts files disagree across versions; our own sources stay checked
     "noEmit": true
   },
   "include": ["server", "shared", "web", "tests", "e2e", "*.ts"]
