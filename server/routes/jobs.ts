@@ -23,12 +23,17 @@ export function sendJobStart(
  * Adds GET /api/jobs/:id, polled for a job's progress and results.
  *
  * @param app - Must already have the host guard in front.
- * @param deps - Only the job registry matters here.
+ * @param deps - The job registry, and the Gmail client for how long a limit holds the job back.
  */
 export function addJobRoute(app: Express, deps: AppDeps): void {
   app.get("/api/jobs/:id", (req, res) => {
     const job = deps.jobs.get(req.params.id);
-    if (job) res.json(job);
-    else res.status(HTTP_STATUS.NOT_FOUND).json({ error: "NOT_FOUND" });
+    if (!job) {
+      res.status(HTTP_STATUS.NOT_FOUND).json({ error: "NOT_FOUND" });
+      return;
+    }
+    const waitMs =
+      job.state === "running" ? (deps.gmail.limitWaitMs?.() ?? 0) : 0;
+    res.json(waitMs > 0 ? { ...job, waitMs } : job);
   });
 }

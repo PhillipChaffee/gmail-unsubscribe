@@ -1,10 +1,9 @@
-import { gmail as gmailApi } from "@googleapis/gmail";
 import type { AppDeps } from "./appDeps";
 import { GoogleAuth } from "./auth/google";
 import type { AppConfig } from "./config";
 import { createDemoMailbox, demoBaseUrl, demoOneClick } from "./demo";
 import { FakeGmailClient } from "./gmail/fake";
-import { GoogleGmailClient } from "./gmail/google";
+import { gmailApi, GoogleGmailClient } from "./gmail/google";
 import type { GmailClient } from "./gmail/types";
 import type { TokenStore } from "./store/tokens";
 import { postOneClick } from "./unsub/methods";
@@ -77,9 +76,7 @@ async function googleDeps(
   return {
     ...oneClick,
     auth,
-    gmail: new GoogleGmailClient(
-      gmailApi({ version: "v1", auth: auth.client }),
-    ),
+    gmail: new GoogleGmailClient(gmailApi({ auth: auth.client })),
   };
 }
 

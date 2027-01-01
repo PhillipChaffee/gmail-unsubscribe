@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { DAILY_BRIEF, row, senders } from "./support/page";
+import { DAILY_BRIEF, openDialog, row, senders } from "./support/page";
 import { resetServer } from "./support/server";
 
 const searchInput = (page: Page) => page.getByTestId("search-input");
@@ -98,4 +98,29 @@ test("method badges show One-click, Email and Manual", async ({ page }) => {
   await expect(badge("hello@maplestreetbakery.example")).toHaveText("Email"); // Mailto only
   await expect(badge("hello@freshmealkits.example")).toHaveText("Email"); // One-click headers, DKIM gate fails
   await expect(badge("cellar@sunsetwineclub.example")).toHaveText("Manual"); // HTTP link only
+});
+
+test("search ignores spaces around the text", async ({ page }) => {
+  await searchInput(page).fill(" morning brief ");
+  await expect(page.getByTestId("row")).toHaveCount(1);
+});
+
+test("a shared address shows everyone who uses it, and is found by any of their names", async ({
+  page,
+}) => {
+  await searchInput(page).fill("rosa marsh");
+  const shared = page.getByTestId("row");
+  await expect(shared).toHaveCount(1);
+  await expect(shared.locator(".sender-name")).toHaveText(
+    "news@gardencollective.example",
+  );
+  await expect(shared.locator(".sender-address")).toHaveText(
+    "Used by Community Garden Collective, Rosa Marsh",
+  );
+
+  await shared.getByTestId("row-checkbox").check();
+  const dialog = await openDialog(page);
+  await expect(dialog.getByTestId("confirm-shared")).toContainText(
+    "1 address is used by several senders",
+  );
 });

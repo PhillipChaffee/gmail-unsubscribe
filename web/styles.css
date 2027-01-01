@@ -164,11 +164,13 @@ a.button-primary:hover {
 
 .header-account {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
 }
 
 .account-email {
+  overflow-wrap: anywhere;
   margin-right: 4px;
   color: var(--muted);
 }
@@ -256,7 +258,7 @@ a.button-primary:hover {
 
 .subscriptions th,
 .subscriptions td {
-  padding: 8px 12px;
+  padding: 8px 10px;
   border-bottom: 1px solid var(--border);
   text-align: left;
   vertical-align: middle;
@@ -304,27 +306,27 @@ a.button-primary:hover {
 }
 
 .col-select {
-  width: 44px;
+  width: 36px;
 }
 
 .col-sender {
-  width: 26%;
+  width: 23%;
 }
 
 .col-count {
-  width: 110px;
+  width: 112px;
 }
 
 .col-lastReceived {
-  width: 130px;
+  width: 116px;
 }
 
 .col-method {
-  width: 110px;
+  width: 98px;
 }
 
 .col-status {
-  width: 240px;
+  width: 222px;
 }
 
 td.col-count {
@@ -365,6 +367,7 @@ td.col-count {
   border-radius: 999px;
   font-size: 12px;
   font-weight: 600;
+  white-space: nowrap;
 }
 
 .badge-one-click {
@@ -384,9 +387,18 @@ td.col-count {
 
 .status {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
   min-width: 0;
+}
+
+.status-reason {
+  flex-basis: 100%;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  color: var(--muted);
+  font-size: 12px;
 }
 
 .status-pending {
@@ -438,6 +450,14 @@ td.col-count {
 
 .confirm-counts li {
   padding: 2px 0;
+}
+
+.confirm-note {
+  margin: 0 0 20px;
+  padding: 8px 12px;
+  border-radius: 6px;
+  background: var(--warn-bg);
+  color: var(--warn-text);
 }
 
 .confirm-cleanup {

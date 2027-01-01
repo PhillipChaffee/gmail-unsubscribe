@@ -2,6 +2,7 @@ import type { gmail_v1 } from "@googleapis/gmail";
 import { describe, expect, it, vi } from "vitest";
 import { GoogleGmailClient } from "../../server/gmail/google";
 import { AuthExpiredError, METADATA_HEADERS } from "../../server/gmail/types";
+import { virtualClock } from "../support/virtualClock";
 
 const noSleep = { sleep: async () => {}, random: () => 0 };
 
@@ -222,6 +223,35 @@ describe("GoogleGmailClient: expired sign-in", () => {
       AuthExpiredError,
     );
     expect(s.messages.get).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("GoogleGmailClient: limits", () => {
+  const slowDown = () => Object.assign(new Error("slow down"), { status: 429 });
+
+  it("getProfileEmail gives up on a limit within seconds, because the page waits for it", async () => {
+    const s = stub();
+    const clock = virtualClock();
+    const limit = slowDown();
+    s.getProfile.mockRejectedValue(limit);
+    const client = new GoogleGmailClient(s.api, { retry: clock });
+    await expect(client.getProfileEmail()).rejects.toBe(limit);
+    expect(clock.now()).toBeLessThanOrEqual(10_000);
+  });
+
+  it("cancelPending rejects a waiting call, which is then never sent", async () => {
+    const s = stub();
+    s.messages.send.mockRejectedValue(slowDown());
+    const client = new GoogleGmailClient(s.api);
+    const sending = client.sendRaw("x");
+    await vi.waitFor(() => {
+      expect(client.limitWaitMs()).toBeGreaterThan(0);
+    });
+    const signedOut = new Error("signed out");
+    client.cancelPending(signedOut);
+    await expect(sending).rejects.toBe(signedOut);
+    expect(client.limitWaitMs()).toBe(0);
+    expect(s.messages.send).toHaveBeenCalledTimes(1);
   });
 });
 

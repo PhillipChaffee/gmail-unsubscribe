@@ -1,16 +1,23 @@
-import { Agent, fetch, FormData } from "undici";
-import { ONE_CLICK_TIMEOUT_MS, USER_AGENT } from "../constants";
+import { Agent, fetch } from "undici";
+import {
+  ONE_CLICK_MAX_WAIT_MS,
+  ONE_CLICK_TIMEOUT_MS,
+  USER_AGENT,
+} from "../constants";
 import { AuthExpiredError, type GmailClient } from "../gmail/types";
 import { parseMailto } from "../scan/headers";
+import {
+  HttpRetrier,
+  HttpStatusError,
+  type RetryOptions,
+} from "../util/httpRetry";
+import { refusalReason } from "./refusalReason";
 import { publicLookup } from "./urlPolicy";
 
 export interface MethodOutcome {
   ok: boolean;
   detail: string;
 }
-
-const HTTP_OK = 200;
-const HTTP_BAD_REQUEST = 400;
 
 // Node's own fetch can't be given a lookup, hence undici's.
 const publicOnly = new Agent({ connect: { lookup: publicLookup } });
@@ -22,29 +29,45 @@ const publicOnly = new Agent({ connect: { lookup: publicLookup } });
  *   literal is not.
  * @param opts - Overrides for tests.
  * @param opts.fetchImpl - undici's fetch when absent.
- * @param opts.timeoutMs - Covers the whole request; ONE_CLICK_TIMEOUT_MS when absent.
- * @returns `ok` for any 2xx or 3xx. Never rejects: failures are described in `detail`.
+ * @param opts.timeoutMs - Covers one whole request; ONE_CLICK_TIMEOUT_MS when absent.
+ * @param opts.retry - Only a "try later" answer is retried by default: after any other failure the next
+ *   method is quicker.
+ * @returns `ok` for any 2xx. Never rejects: failures are described in `detail`.
  */
 export async function postOneClick(
   url: string,
-  opts: { fetchImpl?: typeof fetch; timeoutMs?: number } = {},
+  opts: {
+    fetchImpl?: typeof fetch;
+    timeoutMs?: number;
+    retry?: RetryOptions;
+  } = {},
 ): Promise<MethodOutcome> {
   const doFetch = opts.fetchImpl ?? fetch;
-  const body = new FormData();
-  body.append("List-Unsubscribe", "One-Click");
+  const retrier = new HttpRetrier({
+    maxAttempts: 1,
+    maxWaitMs: ONE_CLICK_MAX_WAIT_MS,
+    ...opts.retry,
+  });
   try {
-    const res = await doFetch(url, {
-      method: "POST",
-      body,
-      headers: { "User-Agent": USER_AGENT },
-      redirect: "manual",
-      credentials: "omit",
-      dispatcher: publicOnly,
-      signal: AbortSignal.timeout(opts.timeoutMs ?? ONE_CLICK_TIMEOUT_MS),
+    const status = await retrier.run(async () => {
+      const res = await doFetch(url, {
+        method: "POST",
+        // RFC 8058 prefers multipart/form-data but allows this, and many senders accept only this.
+        body: "List-Unsubscribe=One-Click",
+        headers: {
+          "Content-Type": "application/x-www-form-urlencoded",
+          "User-Agent": USER_AGENT,
+        },
+        redirect: "manual",
+        credentials: "omit",
+        dispatcher: publicOnly,
+        signal: AbortSignal.timeout(opts.timeoutMs ?? ONE_CLICK_TIMEOUT_MS),
+      });
+      if (!res.ok) throw new HttpStatusError(res, await refusalReason(res));
+      void res.body?.cancel().catch(() => {});
+      return res.status;
     });
-    void res.body?.cancel().catch(() => {});
-    const ok = res.status >= HTTP_OK && res.status < HTTP_BAD_REQUEST;
-    return { ok, detail: `HTTP ${String(res.status)}` };
+    return { ok: true, detail: `HTTP ${String(status)}` };
   } catch (err) {
     if (
       err instanceof Error &&

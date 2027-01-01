@@ -1,77 +1,81 @@
-import { RETRY } from "../constants";
-
-export interface RetryOptions {
-  maxAttempts?: number;
-  baseMs?: number;
-  capMs?: number;
-  sleep?: (ms: number) => Promise<void>;
-  random?: () => number;
-}
+import { classifyHttpError, statusOf, type Failure } from "../util/httpRetry";
 
 const HTTP_UNAUTHORIZED = 401;
 const HTTP_FORBIDDEN = 403;
-const HTTP_TOO_MANY_REQUESTS = 429;
-const HTTP_SERVER_ERROR = 500;
+const SECOND_MS = 1000;
 
-// The googleapis/gaxios error shapes are loose; narrow from `unknown` here only.
-type ErrorShape = {
-  status?: unknown;
-  code?: unknown;
+// The googleapis error bodies are loose; narrow from `unknown` here only.
+interface ApiError {
   message?: unknown;
   errors?: { reason?: unknown }[];
-  response?: { status?: unknown; data?: { error?: unknown } };
-};
+  details?: { reason?: unknown; retryDelay?: unknown }[];
+}
+type ErrorShape = ApiError & { response?: { data?: { error?: unknown } } };
 
 const asShape = (err: unknown): ErrorShape =>
   typeof err === "object" && err !== null ? err : {};
 
 /**
- * Finds the HTTP status wherever gaxios put it.
+ * The places Google may describe a failure: the error itself and the API error in its response body.
  *
  * @param err - Anything a Gmail call threw.
- * @returns Undefined when no HTTP response came back, e.g. a network failure.
+ * @returns Both, the second one empty when there is no response body.
  */
-function statusOf(err: unknown): number | undefined {
+function apiErrors(err: unknown): ApiError[] {
   const e = asShape(err);
-  for (const v of [e.status, e.response?.status, e.code]) {
-    if (typeof v === "number") return v;
-  }
-  return undefined;
+  return [e, asShape(e.response?.data?.error)];
+}
+
+const LIMIT_REASONS = new Set<unknown>([
+  "rateLimitExceeded",
+  "userRateLimitExceeded",
+  "RATE_LIMIT_EXCEEDED",
+]);
+/** Limits that last for hours, whatever status they come with. */
+const LONG_LIMIT = /\bper day\b|\(Mail sending\)/i;
+const RETRY_AFTER_TIME = /retry after:?\s*(\d{4}-\d\d-\d\dT[\d:.]+Z)/i;
+
+/**
+ * Gmail says when to come back in the message ("Retry after 2026-11-03T12:00:00Z") or in RetryInfo ("30s").
+ *
+ * @param err - Anything a Gmail call threw.
+ * @param now - Epoch milliseconds that the time in a message is compared with.
+ * @returns Every usable wait, in milliseconds.
+ */
+function gmailWaits(err: unknown, now: number): number[] {
+  return apiErrors(err).flatMap(({ message, details = [] }) => {
+    const at = RETRY_AFTER_TIME.exec(String(message))?.[1];
+    const delays = details.map((d) => parseFloat(String(d.retryDelay)));
+    return [
+      at ? Date.parse(at) - now : NaN,
+      ...delays.map((seconds) => seconds * SECOND_MS),
+    ].filter((ms) => ms >= 0);
+  });
 }
 
 /**
- * Finds Google's machine-readable error reason, which tells a rate limit from a real 403.
+ * Adds Gmail's own ways to report a limit to classifyHttpError: a 403 with a rate-limit reason, and its retry times.
  *
  * @param err - Anything a Gmail call threw.
- * @returns A reason such as `rateLimitExceeded`; undefined when the error carries none.
+ * @param now - Epoch milliseconds, to turn a retry time into a wait.
+ * @returns A limit with the longest wait Gmail named. Limits that last for hours are `permanent`.
  */
-function reasonOf(err: unknown): string | undefined {
-  const e = asShape(err);
-  const dataErr = e.response?.data?.error;
-  const nested =
-    typeof dataErr === "object" && dataErr !== null
-      ? (dataErr as ErrorShape).errors?.[0]?.reason
-      : undefined;
-  const reason = e.errors?.[0]?.reason ?? nested;
-  return typeof reason === "string" ? reason : undefined;
-}
+export function classifyGmailError(err: unknown, now: number): Failure {
+  const byStatus = classifyHttpError(err, now);
+  const errors = apiErrors(err);
+  const limitedByReason =
+    statusOf(err) === HTTP_FORBIDDEN &&
+    errors
+      .flatMap((e) => [...(e.errors ?? []), ...(e.details ?? [])])
+      .some((d) => LIMIT_REASONS.has(d.reason));
+  if (byStatus.kind !== "limited" && !limitedByReason) return byStatus;
 
-/**
- * True for failures that waiting can fix: 429, any 5xx, and a 403 that is really a rate limit.
- *
- * @param err - Anything a Gmail call threw.
- * @returns False for errors without an HTTP status, so network failures are not retried.
- */
-export function isRetryableGmailError(err: unknown): boolean {
-  const status = statusOf(err);
-  if (status === undefined) return false;
-  if (status === HTTP_TOO_MANY_REQUESTS || status >= HTTP_SERVER_ERROR)
-    return true;
-  if (status === HTTP_FORBIDDEN) {
-    const reason = reasonOf(err);
-    return reason === "rateLimitExceeded" || reason === "userRateLimitExceeded";
-  }
-  return false;
+  const waits = gmailWaits(err, now);
+  if (byStatus.kind === "limited" && byStatus.waitMs !== undefined)
+    waits.push(byStatus.waitMs);
+  if (waits.length > 0) return { kind: "limited", waitMs: Math.max(...waits) };
+  const lastsHours = errors.some((e) => LONG_LIMIT.test(String(e.message)));
+  return { kind: lastsHours ? "permanent" : "limited" };
 }
 
 /**
@@ -85,33 +89,4 @@ export function isAuthError(err: unknown): boolean {
   const e = asShape(err);
   if (e.response?.data?.error === "invalid_grant") return true;
   return typeof e.message === "string" && /invalid_grant/.test(e.message);
-}
-
-/**
- * Retries fn on retryable Gmail errors, with exponential backoff and full jitter (RETRY).
- *
- * @param fn - Called again from scratch on each attempt.
- * @param opts - Overrides for RETRY, plus the clock and randomness for tests.
- * @returns The first success. Rejects with the last error, unwrapped.
- */
-export async function withRetry<T>(
-  fn: () => Promise<T>,
-  opts: RetryOptions = {},
-): Promise<T> {
-  const maxAttempts = opts.maxAttempts ?? RETRY.maxAttempts;
-  const baseMs = opts.baseMs ?? RETRY.baseMs;
-  const capMs = opts.capMs ?? RETRY.capMs;
-  const sleep =
-    opts.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
-  const random = opts.random ?? Math.random;
-  for (let attempt = 1; ; attempt++) {
-    try {
-      return await fn();
-    } catch (err) {
-      if (attempt >= maxAttempts || !isRetryableGmailError(err)) throw err;
-      await sleep(
-        random() * Math.min(capMs, baseMs * RETRY.factor ** (attempt - 1)),
-      );
-    }
-  }
 }

@@ -90,6 +90,7 @@ export function Mailbox(props: MailboxProps) {
         email={status.email}
         busy={isBusy(state)}
         scanProgress={job?.kind === "scan" ? job.progress : null}
+        waitMs={job?.waitMs ?? 0}
         skipped={state.skipped}
         restarted={state.restarted}
         onRescan={controller.rescan}

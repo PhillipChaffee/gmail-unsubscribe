@@ -49,6 +49,7 @@ function StatusContent(props: StatusCellProps) {
     }
     case "manual": {
       const url = sub.lastAttempt?.manualUrl ?? sub.targets.webUrl;
+      const detail = sub.lastAttempt?.detail;
       return (
         <>
           <span>↗ Manual</span>
@@ -73,6 +74,11 @@ function StatusContent(props: StatusCellProps) {
           >
             Mark done
           </button>
+          {detail && (
+            <span className="status-detail status-reason" title={detail}>
+              {detail}
+            </span>
+          )}
         </>
       );
     }

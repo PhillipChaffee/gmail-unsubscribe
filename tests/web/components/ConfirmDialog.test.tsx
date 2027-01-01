@@ -79,3 +79,28 @@ describe("ConfirmDialog", () => {
     expect(element.open).toBe(false);
   });
 });
+
+describe("ConfirmDialog: addresses that several senders use", () => {
+  const plain = subscription("a@x.com");
+  const shared = ["b@x.com", "c@x.com"].map((sender) =>
+    subscription(sender, { otherNames: ["Ben"] }),
+  );
+  const warning = () => screen.queryByTestId("confirm-shared")?.textContent;
+
+  it("says nothing when there are none", () => {
+    open([plain]);
+    expect(warning()).toBeUndefined();
+  });
+
+  it("warns that only some of the mail may stop", () => {
+    open([plain, ...shared.slice(0, 1)]);
+    expect(warning()).toBe(
+      "1 address is used by several senders. The unsubscribe link comes from the newest email, so it may stop only some of that mail.",
+    );
+  });
+
+  it("counts them", () => {
+    open(shared);
+    expect(warning()).toMatch(/^2 addresses are used by several senders\./);
+  });
+});

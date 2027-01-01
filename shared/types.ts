@@ -20,7 +20,10 @@ export interface HistoryEntry {
 
 export interface Subscription {
   sender: string;
+  /** The name in the newest email. */
   name: string;
+  /** Other names that use the same address, newest first; absent when there are none. */
+  otherNames?: string[];
   count: number;
   lastReceived: number;
   latestSubject: string;
@@ -53,6 +56,8 @@ export interface Job {
   /** The job's sender list (empty for scans); lets the UI mark rows "Unsubscribing…" after a reload. */
   senders: string[];
   error?: JobError;
+  /** Set while the job waits for a Gmail limit: how much longer, in ms. */
+  waitMs?: number;
   startedAt: number;
   finishedAt?: number;
 }

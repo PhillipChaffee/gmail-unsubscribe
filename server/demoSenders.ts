@@ -20,6 +20,8 @@ interface DemoSender {
   /** Days since the newest message; older ones spread evenly back to day 29. */
   newest: number;
   subjects: readonly [string, ...string[]];
+  /** Another name that sends from the same address, on every other email. */
+  alsoAs?: string;
 }
 
 const ONE_CLICK: DemoSender[] = [
@@ -219,6 +221,7 @@ const EMAIL_ONLY: DemoSender[] = [
     count: 2,
     newest: 11,
     subjects: ["Volunteer day this Saturday", "Seed swap recap"],
+    alsoAs: "Rosa Marsh",
   },
   {
     from: "Old Town Hardware <store@oldtownhardware.example>",

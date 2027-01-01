@@ -1,6 +1,8 @@
-import type { gmail_v1 } from "@googleapis/gmail";
+import { gmail, type gmail_v1 } from "@googleapis/gmail";
+import { PROFILE_MAX_WAIT_MS } from "../constants";
+import { HttpRetrier, type RetryOptions } from "../util/httpRetry";
 import { mapLimit } from "../util/pool";
-import { isAuthError, withRetry, type RetryOptions } from "./retry";
+import { classifyGmailError, isAuthError } from "./retry";
 import {
   AuthExpiredError,
   METADATA_HEADERS,
@@ -13,15 +15,31 @@ const ARCHIVE_CHUNK = 1000;
 const MAX_NAMED_IDS = 5;
 const TRASH_CONCURRENCY = 8;
 
+/**
+ * The Gmail API without googleapis' own retries: they ignore the server's wait times and would hide
+ * limits from HttpRetrier.
+ *
+ * @param opts - Who to call as, or another server for tests.
+ * @returns The API that GoogleGmailClient expects.
+ */
+export function gmailApi(
+  opts: Pick<gmail_v1.Options, "auth" | "rootUrl">,
+): gmail_v1.Gmail {
+  return gmail({ version: "v1", retry: false, ...opts });
+}
+
 export class GoogleGmailClient implements GmailClient {
-  private readonly retry: RetryOptions | undefined;
+  private readonly retrier: HttpRetrier;
   private readonly trashConcurrency: number;
 
   constructor(
     private readonly api: gmail_v1.Gmail,
     opts: { retry?: RetryOptions; trashConcurrency?: number } = {},
   ) {
-    this.retry = opts.retry;
+    this.retrier = new HttpRetrier({
+      classify: classifyGmailError,
+      ...opts.retry,
+    });
     this.trashConcurrency = opts.trashConcurrency ?? TRASH_CONCURRENCY;
   }
 
@@ -29,20 +47,34 @@ export class GoogleGmailClient implements GmailClient {
    * Runs one API call with retry; auth failures become AuthExpiredError.
    *
    * @param fn - Starts the request; called once per attempt.
+   * @param limits - Overrides for this call only.
+   * @param limits.maxWaitMs - How long this call may wait for a limit.
    * @returns The API response of the first successful attempt.
    */
-  private async call<T>(fn: () => Promise<T>): Promise<T> {
+  private async call<T>(
+    fn: () => Promise<T>,
+    limits?: { maxWaitMs: number },
+  ): Promise<T> {
     try {
-      return await withRetry(fn, this.retry);
+      return await this.retrier.run(fn, limits);
     } catch (err) {
       if (isAuthError(err)) throw new AuthExpiredError();
       throw err;
     }
   }
 
+  cancelPending(reason: Error): void {
+    this.retrier.cancel(reason);
+  }
+
+  limitWaitMs(): number {
+    return this.retrier.pausedForMs;
+  }
+
   async getProfileEmail(): Promise<string> {
-    const { data } = await this.call(() =>
-      this.api.users.getProfile({ userId: "me" }),
+    const { data } = await this.call(
+      () => this.api.users.getProfile({ userId: "me" }),
+      { maxWaitMs: PROFILE_MAX_WAIT_MS },
     );
     if (!data.emailAddress)
       throw new Error("Gmail profile has no emailAddress");

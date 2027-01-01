@@ -93,6 +93,14 @@ describe("cells", () => {
     expect(row(BOB).getAllByText(BOB)).toHaveLength(1);
   });
 
+  it("shows a shared address with everyone who uses it, and finds it by any name", () => {
+    const shared = subscription(CAT, { name: "Ana", otherNames: ["Ben Ode"] });
+    render(<Harness rows={[...ROWS, shared]} globalFilter=" ben ode " />);
+    expect(shownSenders()).toEqual([CAT]);
+    expect(row(CAT).getByText(CAT)).toBeDefined();
+    expect(row(CAT).getByText("Used by Ana, Ben Ode")).toBeDefined();
+  });
+
   it("labels the unsubscribe method", () => {
     render(<Harness />);
     const badge = (sender: string) =>
