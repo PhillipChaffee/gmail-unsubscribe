@@ -389,6 +389,14 @@ td.col-count {
   min-width: 0;
 }
 
+.status-reason {
+  flex-basis: 100%;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  color: var(--muted);
+  font-size: 12px;
+}
+
 .status-pending {
   color: var(--muted);
   font-style: italic;

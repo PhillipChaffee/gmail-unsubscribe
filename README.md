@@ -69,9 +69,9 @@ Optional: `DATA_DIR` (default `.data`) and `FAKE_GMAIL=1` (demo mode).
 | `npm start`    | Builds the UI, then runs the server without watching.    |
 | `npm run demo` | Demo mode with a fake mailbox. No Google account needed. |
 
-In demo mode, the one sender whose one-click fails and has no email fallback (Nimbus Cloud
-Storage) ends as Manual with an **Open** link that can't be opened: its fake page is an `https:`
-URL on the plain-http demo server. Use **Mark done** instead.
+In demo mode, two senders whose one-click isn't accepted have no email fallback (Nimbus Cloud
+Storage and Orbit Mobile). They end as Manual with an **Open** link that can't be opened: their fake
+pages are `https:` URLs on the plain-http demo server. Use **Mark done** instead.
 
 Then open <http://127.0.0.1:3000>. The server listens on `127.0.0.1` only. On first sign-in,
 Google shows "Google hasn't verified this app". Choose **Advanced > Continue**; this is expected
@@ -94,8 +94,9 @@ The scan searches `unsubscribe newer_than:30d`, fetches only headers, and parses
 `List-Unsubscribe` and `List-Unsubscribe-Post`. Each sender gets one method:
 
 - **One-click**: the app sends an RFC 8058 `POST` (`List-Unsubscribe=One-Click`) to the `https:`
-  URL. It sends no cookies, does not follow redirects, and times out after 10 seconds. It is used
-  only when all of these hold:
+  URL. It sends no cookies, does not follow redirects, and times out after 10 seconds. A redirect
+  does not count as success, because it does not show that the sender accepted the request.
+  One-click is used only when all of these hold:
   - `List-Unsubscribe-Post` is `List-Unsubscribe=One-Click`;
   - there is an `https:` URI;
   - the **DKIM gate** passes: a `DKIM-Signature` signs both `list-unsubscribe` and

@@ -132,8 +132,8 @@ describe("demoOneClick", () => {
       detail: "HTTP 500",
     });
     expect(await postOneClick(url("redirect"))).toEqual({
-      ok: true,
-      detail: "HTTP 302",
+      ok: false,
+      detail: "HTTP 302: redirect, not confirmed",
     });
   });
 

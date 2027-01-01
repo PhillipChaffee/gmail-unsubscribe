@@ -43,6 +43,9 @@ type Attempt =
   | { outcome: "failed"; detail: string };
 type Cleanup = NonNullable<SenderResult["cleanup"]>;
 
+/** A one-click address may accept only the app's POST, so opening it in a browser can fail. */
+const OPEN_HINT =
+  "If Open shows an error, use the unsubscribe link inside the email";
 const NOTHING_ATTEMPTED = "no automatic unsubscribe method";
 
 /**
@@ -97,13 +100,15 @@ async function attemptMethods(
   const detail = steps.join("; ") || NOTHING_ATTEMPTED;
   // §8 says "webUrl (or oneClickUrl)"; the scan sets webUrl whenever it sets oneClickUrl
   // (parseListUnsubscribe: webUrl = httpsUrl ?? httpUrl), so webUrl alone covers both.
-  if (targets.webUrl)
+  if (targets.webUrl) {
+    const hint = targets.webUrl === targets.oneClickUrl ? `. ${OPEN_HINT}` : "";
     return {
       outcome: "manual",
       methodUsed: "manual",
-      detail,
+      detail: detail + hint,
       manualUrl: targets.webUrl,
     };
+  }
   return { outcome: "failed", detail };
 }
 

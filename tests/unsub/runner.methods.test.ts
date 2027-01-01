@@ -81,6 +81,27 @@ describe("unsubscribeSender: method chain", () => {
   });
 });
 
+describe("unsubscribeSender: a manual link that is the one-click address", () => {
+  it("says what to do when Open leads to the address that just refused the one-click", async () => {
+    const r = await unsubscribeSender(
+      sub(SENDER, { oneClickUrl: ONE_CLICK, webUrl: ONE_CLICK }),
+      "leave",
+      t.makeDeps({ postOneClick: vi.fn(outcome("HTTP 405", false)) }),
+    );
+    const detail =
+      "one-click: HTTP 405. If Open shows an error, use the unsubscribe link inside the email";
+    expect(r).toMatchObject({
+      outcome: "manual",
+      manualUrl: ONE_CLICK,
+      detail,
+    });
+    expect(t.history.get(SENDER)).toMatchObject({
+      outcome: "manual-pending",
+      detail,
+    });
+  });
+});
+
 describe("unsubscribeSender: fallbacks", () => {
   it("policy rejection skips POST and falls back", async () => {
     const checkUrl = vi.fn((): Promise<UrlCheck> =>

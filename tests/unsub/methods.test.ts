@@ -8,6 +8,7 @@ import {
   postOneClick,
   sendMailto,
 } from "../../server/unsub/methods";
+import { virtualClock } from "../support/virtualClock";
 
 interface Seen {
   method: string | undefined;
@@ -71,7 +72,7 @@ const failWith = (error: Error) => (): Promise<Response> =>
   Promise.reject(error);
 
 describe("postOneClick", () => {
-  it("sends multipart POST with List-Unsubscribe=One-Click and UA, no redirect following", async () => {
+  it("sends RFC 8058's form body with a UA", async () => {
     const { base, requests } = await start((_req, res) =>
       res.writeHead(200).end("ok"),
     );
@@ -80,18 +81,22 @@ describe("postOneClick", () => {
     expect(requests).toHaveLength(1);
     const r = requests[0];
     expect(r?.method).toBe("POST");
-    expect(r?.headers["content-type"]).toMatch(/^multipart\/form-data/);
-    expect(r?.body).toContain("List-Unsubscribe");
-    expect(r?.body).toContain("One-Click");
+    expect(r?.headers["content-type"]).toBe(
+      "application/x-www-form-urlencoded",
+    );
+    expect(r?.body).toBe("List-Unsubscribe=One-Click");
     expect(r?.headers["user-agent"]).toBe("gmail-bulk-unsubscribe/1.0");
   });
 
-  it("302 counts as ok without following Location", async () => {
+  it("a redirect is not followed and confirms nothing", async () => {
     const { base, requests } = await start((_req, res) =>
       res.writeHead(302, { Location: `${base}/elsewhere` }).end(),
     );
     const out = await postOneClick(`${base}/u`);
-    expect(out).toEqual({ ok: true, detail: "HTTP 302" });
+    expect(out).toEqual({
+      ok: false,
+      detail: "HTTP 302: redirect, not confirmed",
+    });
     expect(requests.map((r) => r.url)).toEqual(["/u"]);
   });
 
@@ -109,6 +114,45 @@ describe("postOneClick", () => {
       ok: false,
       detail: "timed out",
     });
+  });
+});
+
+describe("postOneClick: refusals", () => {
+  it("passes on the server's reason", async () => {
+    const { base } = await start((_req, res) =>
+      res.writeHead(428, { "Content-Type": "text/plain" }).end("Confirm first"),
+    );
+    expect(await postOneClick(`${base}/u`)).toEqual({
+      ok: false,
+      detail: "HTTP 428: Confirm first",
+    });
+  });
+
+  it("429 with a short Retry-After waits that long and tries again", async () => {
+    const clock = virtualClock();
+    const seenAt: number[] = [];
+    const { base } = await start((_req, res) => {
+      seenAt.push(clock.now());
+      if (seenAt.length === 1) res.writeHead(429, { "Retry-After": "7" }).end();
+      else res.writeHead(200).end();
+    });
+    const retry = { ...clock, random: () => 0 };
+    expect(await postOneClick(`${base}/u`, { retry })).toEqual({
+      ok: true,
+      detail: "HTTP 200",
+    });
+    expect(seenAt).toEqual([0, 7000]);
+  });
+
+  it("429 with a long Retry-After gives up at once, so the next method can run", async () => {
+    const { base, requests } = await start((_req, res) =>
+      res.writeHead(429, { "Retry-After": "3600" }).end(),
+    );
+    expect(await postOneClick(`${base}/u`)).toEqual({
+      ok: false,
+      detail: "HTTP 429",
+    });
+    expect(requests).toHaveLength(1);
   });
 });
 

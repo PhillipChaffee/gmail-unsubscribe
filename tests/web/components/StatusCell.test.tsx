@@ -55,6 +55,14 @@ describe("StatusCell", () => {
     expect(screen.getByTitle(text)).toBeDefined();
   });
 
+  it("says why a sender is manual, next to its actions", () => {
+    const detail = "one-click: HTTP 405";
+    const lastAttempt = { outcome: "manual-pending", at: 0, detail } as const;
+    textFor({ status: "manual", lastAttempt });
+    expect(screen.getByText(detail).title).toBe(detail);
+    expect(screen.getByRole("button", { name: "Mark done" })).toBeDefined();
+  });
+
   it("opens the attempt's link, or else the list's own, in a new tab", () => {
     const targets = { webUrl: "https://x.com/list" };
     textFor({ status: "manual", targets });

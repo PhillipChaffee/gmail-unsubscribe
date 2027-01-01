@@ -16,6 +16,8 @@ export const RETRY = {
 } as const;
 /** The page waits for the account email, so it gives up on a limit early. */
 export const PROFILE_MAX_WAIT_MS = 5_000;
+/** Per one-click request: how long a sender's "try later" is worth waiting for. */
+export const ONE_CLICK_MAX_WAIT_MS = 30_000;
 /** 10 minutes to finish Google's consent screen. */
 export const OAUTH_STATE_TTL_MS = 600_000;
 export const MAX_FINISHED_JOBS = 20;
